@@ -55,11 +55,25 @@ function Read-GamingGuestStatus($Response, [DateTimeOffset]$Now = [DateTimeOffse
     return $guest
 }
 
+function Get-GamingStartupExit([string[]]$Lines, [DateTimeOffset]$NotBefore) {
+    $pattern = '(?<time>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z).{0,512}?\bScript "windows-startup-script-ps1" failed with error: exit status (?<code>[1-9]\d*)\b'
+    $last = $null
+    foreach ($line in $Lines) {
+        foreach ($event in [regex]::Matches($line, $pattern, 'IgnoreCase')) {
+            $at = [DateTimeOffset]::Parse($event.Groups['time'].Value)
+            if ($at -ge $NotBefore -and (!$last -or $at -ge $last.At)) {
+                $last = [pscustomobject]@{ At = $at; ExitCode = [int]$event.Groups['code'].Value }
+            }
+        }
+    }
+    return $last
+}
+
 function Get-GamingStatus($Context) {
     $result = [ordered]@{
         RunId = $Context.RunId; Zone = $Context.Candidate.zone; Instance = $Context.Candidate.name
         Infrastructure = $Context.Phase; GuestPhase = 'not-reported'; Step = ''; Checks = $null; TailscaleIPv4 = ''
-        ScheduledEndUtc = $null
+        ScheduledEndUtc = $null; StartupExitCode = $null
     }
     if ($Context.Phase -ne 'WINNER') { return [pscustomobject]$result }
     $result.ScheduledEndUtc = $Context.Started.AddMinutes($Context.Manifest.sessionMinutes).ToUniversalTime().ToString('o')
@@ -74,6 +88,7 @@ function Get-GamingStatus($Context) {
     $instance = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
     $result.Infrastructure = $instance.status
     if ($instance.status -ne 'RUNNING') { return [pscustomobject]$result }
+    $guest = $null
     $attrs = & gcloud.cmd compute instances get-guest-attributes $Context.Candidate.name @scope '--query-path=gaming/status' 2>&1
     if (!$LASTEXITCODE) {
         try {
@@ -87,6 +102,28 @@ function Get-GamingStatus($Context) {
         } catch { $result.GuestPhase = 'telemetry-invalid' }
     } elseif (($attrs -join ' ') -notmatch 'not found|does not exist|no guest attribute') {
         $result.GuestPhase = 'telemetry-unavailable'
+    }
+    if ($result.GuestPhase -in 'not-reported','installing','rebooting','verifying','telemetry-stale','telemetry-unavailable','telemetry-invalid') {
+        # A terminating error can prevent the guest from publishing its own failure status.
+        # Read serial output using the operator's IAM; interactive serial-console access stays disabled.
+        $notBefore = $Context.Started
+        # The scheduled poll can emit a fresh heartbeat after its startup process crashed.
+        # Only a new bootstrap invocation, not the heartbeat, supersedes an earlier runner failure.
+        if ($guest.bootstrapStartedUtc) {
+            try {
+                $bootstrapStart = [DateTimeOffset]$guest.bootstrapStartedUtc
+                if ($bootstrapStart -gt $notBefore) { $notBefore = $bootstrapStart }
+            } catch { Write-Verbose 'Unrecognized guest bootstrap timestamp.' }
+        }
+        $serial = & gcloud.cmd compute instances get-serial-port-output $Context.Candidate.name "--project=$($Context.Manifest.project)" "--zone=$($Context.Candidate.zone)" '--port=1' 2>$null
+        if (!$LASTEXITCODE) {
+            $failure = Get-GamingStartupExit $serial $notBefore
+            if ($failure) {
+                $result.GuestPhase = 'failed'
+                $result.Step = 'metadata-startup-script-exit'
+                $result.StartupExitCode = $failure.ExitCode
+            }
+        }
     }
     return [pscustomobject]$result
 }

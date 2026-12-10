@@ -56,6 +56,9 @@ resource "google_compute_instance" "gaming" {
   }
 
   lifecycle {
+    # Password resets append transient public-key requests via gcloud outside Terraform.
+    ignore_changes = [metadata["windows-keys"]]
+
     precondition {
       condition     = !var.configure_gaming || (startswith(var.machine_type, "g2-") && !var.spot && local.runtime_seconds != null && var.iap_member != null)
       error_message = "Gaming automation requires a Standard G2 VM, a runtime limit and an IAP user."

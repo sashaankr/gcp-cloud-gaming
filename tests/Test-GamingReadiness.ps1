@@ -46,4 +46,93 @@ Assert-Equal $failed $true 'Reject unsolicited guest status values'
 $rates = @(Get-GamingCost g2-standard-4 60 0 0)
 Assert-Equal $rates[0].TotalUsd 1.2761 'Singapore list-price model'
 Assert-Equal $rates[1].TotalUsd 1.2211 'Taiwan list-price model'
-'PASS: bounded retries, readiness, telemetry validation, and cost calculations.'
+$env:GAMING_BOOTSTRAP_TEST_PATH = Join-Path $repo 'guest\Initialize-GamingPC.ps1'
+try {
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {
+        $ErrorActionPreference = 'Stop'
+        . $env:GAMING_BOOTSTRAP_TEST_PATH -LibraryOnly
+        $ProgressPreference = 'SilentlyContinue'
+        $path = Join-Path ([IO.Path]::GetTempPath()) ("cloud-gaming-state-{0}.json" -f [guid]::NewGuid())
+        try {
+            for ($sequence = 1; $sequence -le 3; $sequence++) {
+                Write-GamingInstallState $path @{ sequence = $sequence }
+                $saved = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+                if ($saved.sequence -ne $sequence) { throw 'State did not preserve the latest update.' }
+            }
+            $previous = Get-Content -LiteralPath "$path.previous" -Raw | ConvertFrom-Json
+            if ($previous.sequence -ne 2 -or (Test-Path -LiteralPath "$path.new")) { throw 'State replacement backup is invalid.' }
+            $oldBoot = '2026-12-10T10:00:00Z'
+            $booted = '2026-12-10T10:03:00Z'
+            $legacy = @{ attempts = @{ 'nvidia-grid' = 1 }; completed = @('rdp-policies'); boot = ''; finished = $false; stage = 'nvidia-grid'; failed = $false; streaming = $false }
+            Write-GamingInstallState $path $legacy
+            $pending = Read-GamingInstallState $path
+            if ($pending.attempts['nvidia-grid'] -ne 1 -or $pending.completed -notcontains 'rdp-policies' -or
+                (Get-GamingBootAction $pending $oldBoot $false) -ne 'install' -or
+                (Get-GamingBootAction $pending $oldBoot $true) -ne 'report-installing') {
+                throw 'Legacy state did not resume from its original stage.'
+            }
+            $pending.finished = $true
+            $pending.boot = $oldBoot
+            Write-GamingInstallState $path $pending
+            $resume = Read-GamingInstallState $path
+            if ((Get-GamingBootAction $resume $oldBoot $false) -ne 'request-reboot') {
+                throw 'A crash before reboot request was not recoverable.'
+            }
+            Request-GamingReboot $path $resume {
+                $onDisk = Read-GamingInstallState $path
+                if ($onDisk.rebootRequests -ne 1 -or !$onDisk.rebootRequestedUtc) { throw 'Reboot was attempted before persistence.' }
+            }
+            $afterRequest = Read-GamingInstallState $path
+            if ((Get-GamingBootAction $afterRequest $oldBoot $true) -ne 'wait-for-reboot' -or
+                (Get-GamingBootAction $afterRequest $booted $false) -ne 'verify' -or
+                $afterRequest.completed -notcontains 'rdp-policies') {
+                throw 'Reboot recovery did not preserve completed stages or advance to verification.'
+            }
+            $later = [DateTimeOffset]::UtcNow.AddMinutes(3)
+            if ((Get-GamingBootAction $afterRequest $oldBoot $false $later) -ne 'request-reboot') {
+                throw 'Failed reboot should have one bounded recovery attempt.'
+            }
+            Request-GamingReboot $path $afterRequest { }
+            $exhausted = Read-GamingInstallState $path
+            if ((Get-GamingBootAction $exhausted $oldBoot $false $later) -ne 'reboot-failed') {
+                throw 'Reboot requests did not stop at their configured bound.'
+            }
+            'PASS: Windows PowerShell 5.1 ran state creation, atomic replacements, and persisted reboot recovery.'
+        } finally {
+            foreach ($file in $path,"$path.previous","$path.new") {
+                if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+            }
+        }
+        exit 0
+    }
+    if ($LASTEXITCODE) { throw 'Windows PowerShell state persistence test failed.' }
+} finally { Remove-Item Env:GAMING_BOOTSTRAP_TEST_PATH }
+$log = @(
+    '2026-12-10T13:11:00.113Z [WARNING]: Script "windows-startup-script-ps1" failed with error: exit status 9'
+    '2026-12-10T13:18:52.8149Z [WARNING]: Script "windows-startup-script-ps1" failed with error: exit status 1'
+    '2026-12-10T13:20:52Z [WARNING]: Script "unrelated" failed with error: exit status 2'
+)
+Assert-Equal (Get-GamingStartupExit $log ([DateTimeOffset]::Parse('2026-12-10T13:15:00Z'))).ExitCode 1 'Detect recent Windows startup exit'
+Assert-Equal (Get-GamingStartupExit $log ([DateTimeOffset]::Parse('2026-12-10T13:19:00Z'))) $null 'Ignore failures predating newer readiness'
+# Exercise the actual status command with a fresh legacy heartbeat and an older runner failure.
+$fixture = @{ version = 1; updatedUtc = '2026-12-10T13:20:00Z'; phase = 'installing'; step = 'initializing' }
+function gcloud.cmd {
+    $global:LASTEXITCODE = 0
+    switch ($args[2]) {
+        'describe' { '{"status":"RUNNING"}' }
+        'get-guest-attributes' { @{ variableValue = ($fixture | ConvertTo-Json -Compress) } | ConvertTo-Json -Compress }
+        'get-serial-port-output' { $log }
+        default { throw 'Unexpected cloud call in local fixture.' }
+    }
+}
+$context = [pscustomobject]@{
+    Phase = 'WINNER'; RunId = '1234abcd'; Started = [DateTimeOffset]::Parse('2026-12-10T13:16:33Z')
+    Candidate = @{name='test-instance'; zone='asia-southeast1-c'}
+    Manifest = @{project='test-project'; sessionMinutes=60}
+}
+$failedGuest = Get-GamingStatus $context
+Assert-Equal $failedGuest.GuestPhase 'failed' 'A polling heartbeat must not hide a startup runner failure'
+Assert-Equal $failedGuest.StartupExitCode 1 'Startup runner exit code must reach status'
+$fixture.bootstrapStartedUtc = '2026-12-10T13:22:00Z'
+Assert-Equal (Get-GamingStatus $context).GuestPhase 'installing' 'A new bootstrap invocation supersedes its previous failure'
+'PASS: bounded retries, readiness, live-status failure handling fixtures, telemetry validation, and costs.'

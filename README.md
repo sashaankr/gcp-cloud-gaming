@@ -106,7 +106,7 @@ Pass `-Profile L4` in plan mode to prepare Standard `g2-standard-4` with one `nv
 
 ## Automated gaming sessions
 
-Run these commands in PowerShell 7 on the Windows controller. Install Terraform and the Google Cloud CLI, sign in with `gcloud auth login`, and use a billing-enabled project with the Compute Engine and IAP APIs enabled. The operator needs the existing deployment and IAP permissions plus `compute.instances.getGuestAttributes` to read status. The VM has no service account, and the scripts never require an Epic, Sunshine, or Tailscale token.
+Run these commands in PowerShell 7 on the Windows controller. Install Terraform and the Google Cloud CLI, sign in with `gcloud auth login`, and use a billing-enabled project with the Compute Engine and IAP APIs enabled. The operator needs the existing deployment and IAP permissions plus `compute.instances.getGuestAttributes` to read status and compute.instances.getSerialPortOutput to detect startup-runner errors if guest telemetry stalls. The VM has no service account, and the scripts never require an Epic, Sunshine, or Tailscale token.
 
 ```powershell
 # Read-only review mode
@@ -184,3 +184,4 @@ For the first approved live run, allow an estimated 10–25 minutes for boot, so
 - A separately managed game disk could preserve installations. A zonal disk would tie sessions to its zone; regional failover would need a separate copy or restore strategy and a storage budget.
 - Epic documents a [verify and resume workflow](https://www.epicgames.com/help/c-32735058/c-36403860/a12469649) for existing game files. Test it with a clean launcher and interactive sign-in before relying on it across disposable VMs.
 - A later localhost dashboard could call these PowerShell entry points and display the per-run status. It should preserve plan approval and the single-controller execution lock and keep credentials out of the browser.
+If Windows bootstrap exits before readiness, inspect the Windows Application log or the read-only Compute Engine serial output. For an approved same-VM retry, generate a Terraform update-only plan against that run's original state and confirm that only windows-startup-script-ps1 changes. Preserve the existing runtime and password-reset metadata. From an elevated PowerShell window inside IAP RDP, run Google's run_startup_scripts.cmd under Program Files\Google\Compute Engine\metadata_scripts. The corrected bootstrap resumes from disk, reports its new invocation, and can reboot Windows. Allow enough time within the original deletion deadline for setup to finish.

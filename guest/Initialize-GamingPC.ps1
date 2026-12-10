@@ -20,6 +20,48 @@ function Get-GamingReadiness($Checks, [bool]$Streaming) {
     return 'ready'
 }
 
+function Write-GamingInstallState([string]$Path, $Value) {
+    $pending = "$Path.new"
+    $Value | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $pending -Encoding UTF8
+    if (Test-Path -LiteralPath $Path) {
+        # Windows PowerShell 5.1 cannot marshal a null backup path to File.Replace.
+        [IO.File]::Replace($pending, $Path, "$Path.previous")
+    } else { [IO.File]::Move($pending, $Path) }
+}
+
+function Read-GamingInstallState([string]$Path) {
+    $saved = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    $attempts = @{}
+    foreach ($property in $saved.attempts.PSObject.Properties) { $attempts[$property.Name] = $property.Value }
+    return @{
+        completed = @($saved.completed); stage = $saved.stage; attempts = $attempts;
+        boot = $saved.boot; finished = $saved.finished; failed = $saved.failed; streaming = $saved.streaming;
+        rebootRequests = [int]$saved.rebootRequests; rebootRequestedUtc = $saved.rebootRequestedUtc; bootstrapStartedUtc = $saved.bootstrapStartedUtc
+    }
+}
+
+function Get-GamingBootAction($State, [string]$CurrentBoot, [bool]$Polling, [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow) {
+    if ($State.failed) { return 'failed' }
+    if (!$State.finished) {
+        if ($Polling) { return 'report-installing' }
+        return 'install'
+    }
+    if ($CurrentBoot -ne $State.boot) { return 'verify' }
+    if ($State.rebootRequestedUtc -and ($Now - [DateTimeOffset]$State.rebootRequestedUtc).TotalMinutes -lt 2) {
+        return 'wait-for-reboot'
+    }
+    if ($State.rebootRequests -ge 2) { return 'reboot-failed' }
+    if ($Polling) { return 'wait-for-reboot' }
+    return 'request-reboot'
+}
+
+function Request-GamingReboot([string]$Path, $State, [scriptblock]$Restart = { Restart-Computer -Force }) {
+    $State.rebootRequests = [int]$State.rebootRequests + 1
+    $State.rebootRequestedUtc = [DateTimeOffset]::UtcNow.ToString('o')
+    Write-GamingInstallState $Path $State
+    & $Restart
+}
+
 if ($LibraryOnly) { return }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -43,7 +85,7 @@ $state = $null
 function Write-GamingStatus([string]$Phase, [string]$Step, $Checks = $null, [string]$TailIp = '') {
     $payload = [ordered]@{
         version = 1; phase = $Phase; step = $Step; updatedUtc = [DateTime]::UtcNow.ToString('o')
-        checks = $Checks; tailscaleIPv4 = $TailIp
+        checks = $Checks; tailscaleIPv4 = $TailIp; bootstrapStartedUtc = $state.bootstrapStartedUtc
     } | ConvertTo-Json -Compress -Depth 5
     # Never publish credentials, device keys, pairing PINs, or auth URLs.
     $payload | Set-Content -LiteralPath (Join-Path $root 'status.json') -Encoding UTF8
@@ -53,10 +95,7 @@ function Write-GamingStatus([string]$Phase, [string]$Step, $Checks = $null, [str
 }
 
 function Save-InstallState {
-    $temp = "$statePath.new"
-    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $temp -Encoding UTF8
-    if (Test-Path -LiteralPath $statePath) { [IO.File]::Replace($temp, $statePath, $null) }
-    else { [IO.File]::Move($temp, $statePath) }
+    Write-GamingInstallState $statePath $state
 }
 
 function Get-Installer([string]$Url, [string]$Name, [string]$Publisher, [string]$Sha256) {
@@ -247,25 +286,30 @@ try {
     if (!$held) { return }
     if (!$Poll) { Start-Transcript -Path (Join-Path $logDir 'bootstrap.log') -Append | Out-Null; $transcript = $true }
     if (Test-Path -LiteralPath $statePath) {
-        $saved = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-        $attempts = @{}
-        foreach ($property in $saved.attempts.PSObject.Properties) { $attempts[$property.Name] = $property.Value }
-        $state = @{ completed = @($saved.completed); stage = $saved.stage; attempts = $attempts
-            boot = $saved.boot; finished = $saved.finished; failed = $saved.failed; streaming = $saved.streaming }
+        $state = Read-GamingInstallState $statePath
     } elseif (!$Poll) {
         $streaming = (Invoke-Retry { Invoke-RestMethod "$metadata/attributes/gaming-streaming" -Headers $googleHeader -TimeoutSec 8 }) -eq 'true'
-        $state = @{ completed = @(); stage = 'initializing'; attempts = @{}; boot = ''; finished = $false; failed = $false; streaming = $streaming }
+        $state = @{ completed = @(); stage = 'initializing'; attempts = @{}; boot = ''; finished = $false; failed = $false; streaming = $streaming; rebootRequests = 0; rebootRequestedUtc = '' }
         Save-InstallState
     }
     if (!$state) { return }
-    if ($state.failed) { Write-GamingStatus 'failed' $state.stage; return }
-    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
-    if ($state.finished) {
-        if ($boot -eq $state.boot) { Write-GamingStatus 'rebooting' 'driver-and-policy' }
-        else { Publish-Readiness $state.streaming }
-        return
+    if (!$Poll) {
+        $state.bootstrapStartedUtc = [DateTimeOffset]::UtcNow.ToString('o')
+        Save-InstallState
     }
-    if ($Poll) { Write-GamingStatus 'installing' $state.stage; return }
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
+    switch (Get-GamingBootAction $state $boot $Poll) {
+        'failed' { Write-GamingStatus 'failed' $state.stage; return }
+        'report-installing' { Write-GamingStatus 'installing' $state.stage; return }
+        'verify' { Publish-Readiness $state.streaming; return }
+        'wait-for-reboot' { Write-GamingStatus 'rebooting' 'driver-and-policy'; return }
+        'request-reboot' {
+            Write-GamingStatus 'rebooting' 'driver-and-policy'
+            Request-GamingReboot $statePath $state
+            return
+        }
+        'reboot-failed' { Write-GamingStatus 'failed' 'reboot-exhausted'; return }
+    }
 
     if ($PSCommandPath -ne $bootstrapPath) { Copy-Item -LiteralPath $PSCommandPath -Destination $bootstrapPath -Force }
     $action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$bootstrapPath"" -Poll"
@@ -350,11 +394,12 @@ try {
     $state.stage = 'driver-and-policy'
     Save-InstallState
     Write-GamingStatus 'rebooting' $state.stage
-    Restart-Computer -Force
+    Request-GamingReboot $statePath $state
 } catch {
     if (!$Poll -and $state -and !$state.finished) {
         $state.failed = $true
-        Save-InstallState
+        try { Save-InstallState }
+        catch { Write-Warning "Unable to save failure state: $($_.Exception.Message)" }
         Write-GamingStatus 'failed' $state.stage
     }
     Write-Error $_
