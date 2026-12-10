@@ -103,3 +103,84 @@ A verified running VM ends the sequence and is left available for the test. Use 
 ### Standard L4 profile
 
 Pass `-Profile L4` in plan mode to prepare Standard `g2-standard-4` with one `nvidia-l4-vws` in Singapore `asia-southeast1-c` and then Taiwan `asia-east1-b`. This profile uses the same approval checks and verified cleanup as T4. Compute Engine independently deletes the VM after 3,600 running seconds. The winner monitor removes and verifies the remaining Terraform resources at the end of the session.
+
+## Automated gaming sessions
+
+Run these commands in PowerShell 7 on the Windows controller. Install Terraform and the Google Cloud CLI, sign in with `gcloud auth login`, and use a billing-enabled project with the Compute Engine and IAP APIs enabled. The operator needs the existing deployment and IAP permissions plus `compute.instances.getGuestAttributes` to read status. The VM has no service account, and the scripts never require an Epic, Sunshine, or Tailscale token.
+
+```powershell
+# Read-only review mode
+.\Start-GamingPC.ps1 -Project $Project
+
+# Plan, review the costs and Terraform file, then type the displayed DEPLOY phrase
+.\Start-GamingPC.ps1 -Project $Project -Deploy
+
+# Optional Sunshine/Tailscale, larger VM, or alternate primary region
+.\Start-GamingPC.ps1 -Project $Project -Deploy -Streaming -MachineType g2-standard-8 -SessionMinutes 90
+.\Start-GamingPC.ps1 -Project $Project -Region Taiwan
+
+# In a second terminal while the VM is running
+.\Connect-GamingPC.ps1 -ResetPassword
+.\Get-GamingPCStatus.ps1
+.\Stop-GamingPC.ps1
+```
+
+The Gaming profile defaults to Standard `g2-standard-4` and Singapore `asia-southeast1-c`, with Taiwan `asia-east1-b` as its sole fallback. `-Region Taiwan` explicitly reverses the order. The runner uses one saved plan per zone, locks execution on this checkout, advances only after a confirmed capacity failure and verified teardown, and stops at its first running VM. Run from a single controller checkout per project. Use `-RunId` to select a specific batch.
+
+The duration can be 15–480 minutes. It includes Windows startup, downloads, and the bootstrap reboot. Compute Engine deletes the VM and its boot disk independently when its runtime limit is reached. Keep the local controller awake and signed in until the cleanup monitor verifies the remaining networking and IAM resources. If the monitor is interrupted, run `Stop-GamingPC.ps1`. The process log and local Terraform state remain under `.terraform-fallback`. The monitor refreshes Google authentication before teardown.
+
+### Windows setup and readiness
+
+The Google Windows Server 2022 image runs the guest bootstrap at startup. It installs the pinned [Google GRID script](https://docs.cloud.google.com/compute/docs/gpus/install-grid-drivers), publisher-verified Epic Launcher and Microsoft Visual C++ x86/x64 and legacy DirectX packages, then sets the three Remote Desktop hardware acceleration policies. It replaces broad Windows RDP rules with an IAP-source allow rule. The script records completed steps, retries each installer up to three times, schedules post-reboot probes, and stores logs in `C:\ProgramData\CloudGaming\logs`. Guest attributes contain advisory status and no credentials.
+
+| Status | Meaning |
+|---|---|
+| `PLAN_READY` or `START` | A plan exists or Terraform is creating the infrastructure |
+| `RUNNING / installing` or `rebooting` | Infrastructure is up while Windows setup continues |
+| `verifying` | One or more guest checks are still pending |
+| `awaiting-authentication` | Sign in to Tailscale from the Windows desktop |
+| `awaiting-stream-test` | The stream firewall or preliminary headless probe has not passed |
+| `ready` | Required guest checks passed for the selected mode |
+| `failed` or stale telemetry | Check local logs over IAP if the VM is still running |
+| `SESSION_CLEAN` | Terraform and Google Cloud cleanup verified |
+
+Epic sign-in, MFA, game installs, and Moonlight pairing are interactive. Windows or a game can need additional user-session setup even after the host reports ready. The first live run must validate software installs, signed vendor artifacts in the guest, the exact NVIDIA license output, and Windows firewall behavior.
+
+### Optional Sunshine and Moonlight
+
+1. Connect over IAP RDP. In a Windows PowerShell window on the VM, run the command below with the **Compute Engine instance name** printed by Start. Open the login prompt interactively. Enable unattended mode to maintain the tailnet connection after RDP disconnects. On the streaming client, sign in to the same tailnet.
+2. In the VM, open **https://localhost:47990**, set the Sunshine web credentials, and leave the admin page reachable only from localhost. Run `Connect-GamingPC.ps1 -Moonlight` locally to verify the expected tailnet peer. Add its private IP to Moonlight and enter the PIN in Sunshine.
+3. Disconnect RDP without signing out. Try Moonlight's Desktop profile at 1080p H.264 first. Check that frames and audio keep flowing and that Sunshine reports NVENC; then test HEVC and AV1 if the client decodes them. Record Sunshine logs and NVIDIA display status if the screen is black. The probe checks display and encoder evidence, and only a client stream confirms headless capture. The bootstrap installs no virtual display driver.
+
+```powershell
+& "$env:ProgramFiles\Tailscale\tailscale.exe" up --unattended --hostname=<instance-name>
+```
+
+Sunshine uses NVENC, always supports negotiating H.264, and advertises HEVC and AV1 based on encoder capabilities. UPnP is disabled. Windows stream allow rules are scoped to the authenticated Tailscale IPv4 interface and range. The GCP firewall exposes only RDP from IAP, and RDP over Tailscale is blocked. Tailscale may relay when it cannot establish a direct tunnel. Review your tailnet access rules. After a disposable session, remove its stale device in the Tailscale admin console as needed.
+
+### Cost and validation
+
+Estimated Standard USD list prices for one running hour, including Windows, workstation license, public IPv4, and one hour of the balanced boot disk. Outbound traffic, credits, and taxes are excluded.
+
+| Zone | g2-standard-4 | g2-standard-8 |
+|---|---:|---:|
+| Singapore | $1.2761 | $1.6412 |
+| Taiwan | $1.2211 | $1.5751 |
+
+The 100 GB boot disk costs about $0.0151/hour in Singapore or $0.0137/hour in Taiwan while allocated, including time before or after VM runtime. At 15 Mbps for a full hour, the stream sends about 6.29 GiB. At a sample $0.12/GiB, that adds about $0.75 before free allowances. Use the Start script's estimate inputs to match your rate and average bitrate. Verify current [G2 and Windows rates](https://cloud.google.com/products/compute/pricing), [network rates](https://cloud.google.com/vpc/pricing), and applicable credits for the billing account before deployment.
+
+```powershell
+terraform fmt -check
+terraform validate
+.\tests\Test-GamingReadiness.ps1
+.\tests\Test-GamingFallback.ps1
+```
+
+For the first approved live run, allow an estimated 10–25 minutes for boot, software installation and verification, plus any game downloads. Start with RDP-only, confirm WDDM and the vWS license and verify early stop. Then run the streaming profile, sign in and pair, verify that 47990 is localhost-only and that streaming ports are reachable only through Tailscale, and test desktop capture with RDP disconnected. Finally let a short approved test expire to verify independent VM deletion and local cleanup.
+
+### Future work
+
+- A [generalized Windows image](https://docs.cloud.google.com/compute/docs/instances/windows/creating-windows-os-image) could shorten setup after validating licensing, image patching, and sanitization of user profiles, caches, and logs before Sysprep. Image retention would require separate approval.
+- A separately managed game disk could preserve installations. A zonal disk would tie sessions to its zone; regional failover would need a separate copy or restore strategy and a storage budget.
+- Epic documents a [verify and resume workflow](https://www.epicgames.com/help/c-32735058/c-36403860/a12469649) for existing game files. Test it with a clean launcher and interactive sign-in before relying on it across disposable VMs.
+- A later localhost dashboard could call these PowerShell entry points and display the per-run status. It should preserve plan approval and the single-controller execution lock and keep credentials out of the browser.

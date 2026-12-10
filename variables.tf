@@ -60,7 +60,30 @@ variable "machine_type" {
   default     = "n1-standard-4"
 
   validation {
-    condition     = contains(["n1-standard-4", "g2-standard-4"], var.machine_type)
-    error_message = "Select n1-standard-4 or g2-standard-4."
+    condition     = contains(["n1-standard-4", "g2-standard-4", "g2-standard-8"], var.machine_type)
+    error_message = "Select n1-standard-4, g2-standard-4, or g2-standard-8."
   }
+}
+
+variable "session_minutes" {
+  description = "Optional independent Compute Engine VM lifetime in minutes."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.session_minutes == null ? true : (var.session_minutes >= 15 && var.session_minutes <= 480 && floor(var.session_minutes) == var.session_minutes)
+    error_message = "Use a whole session duration between 15 and 480 minutes."
+  }
+}
+
+variable "configure_gaming" {
+  description = "Run the disposable gaming workstation bootstrap and publish non-secret guest readiness."
+  type        = bool
+  default     = false
+}
+
+variable "enable_streaming" {
+  description = "Install Sunshine and Tailscale during the gaming workstation bootstrap."
+  type        = bool
+  default     = false
 }

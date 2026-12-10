@@ -1,6 +1,7 @@
 locals {
-  region  = regex("^(.*)-[a-z]$", var.zone)[0]
-  rdp_tag = "iap-rdp"
+  region          = regex("^(.*)-[a-z]$", var.zone)[0]
+  rdp_tag         = "iap-rdp"
+  runtime_seconds = var.session_minutes != null ? var.session_minutes * 60 : (var.one_hour_limit ? 3600 : null)
 }
 
 data "google_compute_image" "windows" {
@@ -37,6 +38,13 @@ resource "google_compute_instance" "gaming" {
   machine_type = var.machine_type
   tags         = [local.rdp_tag]
 
+  metadata = var.configure_gaming ? {
+    enable-guest-attributes    = "TRUE"
+    serial-port-enable         = "FALSE"
+    gaming-streaming           = tostring(var.enable_streaming)
+    windows-startup-script-ps1 = file("${path.module}/guest/Initialize-GamingPC.ps1")
+  } : null
+
   boot_disk {
     auto_delete = true
 
@@ -49,8 +57,12 @@ resource "google_compute_instance" "gaming" {
 
   lifecycle {
     precondition {
-      condition     = (var.machine_type == "g2-standard-4") == (var.gpu_type == "nvidia-l4-vws")
-      error_message = "Use nvidia-l4-vws with g2-standard-4, or a T4 accelerator with n1-standard-4."
+      condition     = !var.configure_gaming || (startswith(var.machine_type, "g2-") && !var.spot && local.runtime_seconds != null && var.iap_member != null)
+      error_message = "Gaming automation requires a Standard G2 VM, a runtime limit and an IAP user."
+    }
+    precondition {
+      condition     = (startswith(var.machine_type, "g2-")) == (var.gpu_type == "nvidia-l4-vws")
+      error_message = "Use nvidia-l4-vws with a G2 machine, or a T4 accelerator with n1-standard-4."
     }
   }
 
@@ -63,11 +75,11 @@ resource "google_compute_instance" "gaming" {
     provisioning_model          = var.spot ? "SPOT" : "STANDARD"
     preemptible                 = var.spot
     on_host_maintenance         = "TERMINATE"
-    automatic_restart           = !var.spot && !var.one_hour_limit
-    instance_termination_action = var.one_hour_limit ? "DELETE" : (var.spot ? "STOP" : null)
+    automatic_restart           = !var.spot && local.runtime_seconds == null
+    instance_termination_action = local.runtime_seconds != null ? "DELETE" : (var.spot ? "STOP" : null)
 
     dynamic "max_run_duration" {
-      for_each = var.one_hour_limit ? [3600] : []
+      for_each = local.runtime_seconds != null ? [local.runtime_seconds] : []
       content {
         seconds = max_run_duration.value
       }

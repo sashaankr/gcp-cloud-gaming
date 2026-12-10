@@ -1,0 +1,112 @@
+#Requires -Version 7.0
+$GamingStateRoot = Join-Path $PSScriptRoot '.terraform-fallback'
+$GamingRunner = Join-Path $PSScriptRoot 'Invoke-StandardT4Fallback.ps1'
+
+function Get-GamingContext([string]$RunId, [switch]$ActiveOnly) {
+    $directories = if ($RunId) { @(Get-Item -LiteralPath (Join-Path $GamingStateRoot $RunId)) } else {
+        @(Get-ChildItem -LiteralPath $GamingStateRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object CreationTimeUtc -Descending)
+    }
+    foreach ($directory in $directories) {
+        if ($directory.Name -notmatch '^[0-9a-f]{8}$') { continue }
+        $manifestPath = Join-Path $directory.FullName 'manifest.json'
+        if (!(Test-Path -LiteralPath $manifestPath)) { continue }
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        if ($manifest.profile -ne 'Gaming') { continue }
+        $journal = Join-Path $directory.FullName 'execution.log'
+        $entry = if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal -Tail 1 }
+        $phase = 'PLAN_READY'
+        $candidate = $null
+        $started = $null
+        if ($entry -match ' (?<phase>START|WINNER|CLEAN|SESSION_CLEAN) (?<zone>\S+) (?<name>\S+)(?: (?<start>\S+))?$') {
+            $phase = $Matches.phase
+            $zone = $Matches.zone
+            $name = $Matches.name
+            if ($Matches.start) { $started = [DateTimeOffset]::Parse($Matches.start) }
+            $candidate = $manifest.candidates | Where-Object { $_.zone -eq $zone -and $_.name -eq $name }
+            if (!$candidate) { throw 'Journal entry does not match the saved manifest.' }
+        }
+        if ($ActiveOnly -and $phase -notin 'START','WINNER') { continue }
+        return [pscustomobject]@{
+            RunId = $directory.Name; Directory = $directory.FullName; Manifest = $manifest
+            ManifestHash = (Get-FileHash -LiteralPath $manifestPath).Hash
+            Phase = $phase; Candidate = $candidate; Started = $started
+        }
+    }
+    throw 'No matching gaming session or saved plan was found.'
+}
+
+function Read-GamingGuestStatus($Response, [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow) {
+    $raw = $Response.variableValue
+    if (!$raw) {
+        $items = if ($Response.queryValue) { $Response.queryValue.items } else { $Response }
+        $raw = ($items | Where-Object { $_.namespace -eq 'gaming' -and $_.key -eq 'status' } | Select-Object -First 1).value
+    }
+    if (!$raw) { return }
+    $guest = $raw | ConvertFrom-Json -ErrorAction Stop
+    $allowed = 'installing','rebooting','verifying','awaiting-authentication','awaiting-stream-test','ready','failed'
+    if ($guest.version -ne 1 -or $guest.phase -notin $allowed -or $guest.step -notmatch '^[a-z][a-z0-9-]{0,63}$') {
+        throw 'Unexpected guest status format.'
+    }
+    $updated = [DateTimeOffset]$guest.updatedUtc
+    if (($Now - $updated).TotalMinutes -gt 4 -and $guest.phase -in 'ready','awaiting-authentication','awaiting-stream-test','verifying') {
+        $guest.phase = 'telemetry-stale'
+    }
+    return $guest
+}
+
+function Get-GamingStatus($Context) {
+    $result = [ordered]@{
+        RunId = $Context.RunId; Zone = $Context.Candidate.zone; Instance = $Context.Candidate.name
+        Infrastructure = $Context.Phase; GuestPhase = 'not-reported'; Step = ''; Checks = $null; TailscaleIPv4 = ''
+        ScheduledEndUtc = $null
+    }
+    if ($Context.Phase -ne 'WINNER') { return [pscustomobject]$result }
+    $result.ScheduledEndUtc = $Context.Started.AddMinutes($Context.Manifest.sessionMinutes).ToUniversalTime().ToString('o')
+    $scope = @("--project=$($Context.Manifest.project)", "--zone=$($Context.Candidate.zone)", '--format=json')
+    $raw = & gcloud.cmd compute instances describe $Context.Candidate.name @scope 2>&1
+    if ($LASTEXITCODE) {
+        $result.Infrastructure = if (($raw -join ' ') -match 'not found|was not found|could not fetch resource.*instances/') {
+            'VM_ABSENT_CLEANUP_PENDING'
+        } else { 'QUERY_FAILED' }
+        return [pscustomobject]$result
+    }
+    $instance = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
+    $result.Infrastructure = $instance.status
+    if ($instance.status -ne 'RUNNING') { return [pscustomobject]$result }
+    $attrs = & gcloud.cmd compute instances get-guest-attributes $Context.Candidate.name @scope '--query-path=gaming/status' 2>&1
+    if (!$LASTEXITCODE) {
+        try {
+            $guest = Read-GamingGuestStatus (($attrs -join [Environment]::NewLine) | ConvertFrom-Json)
+            if ($guest) {
+                $result.GuestPhase = $guest.phase
+                $result.Step = $guest.step
+                $result.Checks = $guest.checks
+                $result.TailscaleIPv4 = $guest.tailscaleIPv4
+            }
+        } catch { $result.GuestPhase = 'telemetry-invalid' }
+    } elseif (($attrs -join ' ') -notmatch 'not found|does not exist|no guest attribute') {
+        $result.GuestPhase = 'telemetry-unavailable'
+    }
+    return [pscustomobject]$result
+}
+
+function Get-GamingCost([string]$Machine, [int]$Minutes, [double]$BitrateMbps, [double]$EgressUsdPerGiB) {
+    $rates = @(
+        @{ Name = 'Singapore'; Small = 0.872018928; Large = 1.053116256; Disk = 0.11 }
+        @{ Name = 'Taiwan'; Small = 0.818441088; Large = 0.988411576; Disk = 0.10 }
+    )
+    $hours = $Minutes / 60.0
+    foreach ($region in $rates) {
+        $compute = if ($Machine -eq 'g2-standard-8') { $region.Large } else { $region.Small }
+        $windows = if ($Machine -eq 'g2-standard-8') { 0.368 } else { 0.184 }
+        $disk = 100 * $region.Disk / 730 * $hours
+        $transfer = $BitrateMbps * 1000000 / 8 * 60 * $Minutes / [Math]::Pow(1024, 3)
+        [pscustomobject]@{
+            Region = $region.Name; VmAndLicensesUsd = [Math]::Round(($compute + $windows + 0.205) * $hours, 4)
+            DiskUsd = [Math]::Round($disk, 4); EgressGiB = [Math]::Round($transfer, 2)
+            EgressUsd = [Math]::Round($transfer * $EgressUsdPerGiB, 4)
+            TotalUsd = [Math]::Round(($compute + $windows + 0.205) * $hours + $disk + $transfer * $EgressUsdPerGiB, 4)
+        }
+    }
+}

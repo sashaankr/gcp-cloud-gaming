@@ -17,22 +17,42 @@ param(
   [string]$ReviewedRunId,
 
   [Parameter(ParameterSetName = 'Plan')]
-  [ValidateSet('T4', 'L4')]
+  [ValidateSet('T4', 'L4', 'Gaming')]
   [string]$Profile = 'T4',
 
   [Parameter(Mandatory, ParameterSetName = 'Apply')]
   [switch]$Apply,
+
+  [Parameter(Mandatory, ParameterSetName = 'Stop')]
+  [switch]$StopWinner,
+
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidateSet('g2-standard-4', 'g2-standard-8')]
+  [string]$GamingMachine = 'g2-standard-4',
+
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidateSet('Singapore', 'Taiwan')]
+  [string]$PrimaryRegion = 'Singapore',
+
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidateRange(15, 480)]
+  [int]$SessionMinutes = 60,
+
+  [Parameter(ParameterSetName = 'Plan')]
+  [switch]$EnableStreaming,
 
   [Parameter(Mandatory, ParameterSetName = 'Monitor')]
   [switch]$MonitorWinner,
 
   [Parameter(Mandatory, ParameterSetName = 'Apply')]
   [Parameter(Mandatory, ParameterSetName = 'Monitor')]
+  [Parameter(Mandatory, ParameterSetName = 'Stop')]
   [ValidatePattern('^[a-f0-9]{8}$')]
   [string]$RunId,
 
   [Parameter(Mandatory, ParameterSetName = 'Apply')]
   [Parameter(Mandatory, ParameterSetName = 'Monitor')]
+  [Parameter(Mandatory, ParameterSetName = 'Stop')]
   [ValidatePattern('^[a-fA-F0-9]{64}$')]
   [string]$ApprovedManifestHash
 )
@@ -51,8 +71,24 @@ $profiles = @{
     Gpu = 'nvidia-l4-vws'
   }
 }
-$hardware = $profiles[$Profile]
-$zones = $hardware.Zones
+function Set-FallbackProfile {
+  $script:runtimeSeconds = 3600
+  $script:gamingArgs = @()
+  if ($Profile -eq 'Gaming') {
+    if ($GamingMachine -notin 'g2-standard-4', 'g2-standard-8' -or $PrimaryRegion -notin 'Singapore', 'Taiwan' -or
+        $SessionMinutes -lt 15 -or $SessionMinutes -gt 480) { throw 'Invalid gaming manifest configuration.' }
+    $locations = if ($PrimaryRegion -eq 'Singapore') { @('asia-southeast1-c', 'asia-east1-b') }
+      else { @('asia-east1-b', 'asia-southeast1-c') }
+    $script:hardware = @{ Zones = $locations; Machine = $GamingMachine; Gpu = 'nvidia-l4-vws' }
+    $script:runtimeSeconds = 60 * $SessionMinutes
+    $script:gamingArgs = @('-var=configure_gaming=true', "-var=session_minutes=$SessionMinutes",
+      "-var=enable_streaming=$(([bool]$EnableStreaming).ToString().ToLowerInvariant())")
+  } else { $script:hardware = $profiles[$Profile] }
+  if (-not $hardware) { throw 'Unknown fallback hardware profile.' }
+  $script:zones = $hardware.Zones
+}
+
+Set-FallbackProfile
 $root = Join-Path $PSScriptRoot '.terraform-fallback'
 $config = @('main.tf', 'providers.tf', 'versions.tf', 'variables.tf', 'outputs.tf', '.terraform.lock.hcl')
 $capacityErrors = @('ZONE_RESOURCE_POOL_EXHAUSTED', 'ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS',
@@ -115,6 +151,7 @@ function Get-TrackedAddresses([string]$Directory) {
 function Remove-TestResources($Candidate, [string]$Directory) {
   $variables = @("-var=project_id=$Project", "-var=zone=$($Candidate.zone)", "-var=instance_name=$($Candidate.name)",
     '-var=spot=false', '-var=one_hour_limit=true', "-var=machine_type=$($hardware.Machine)", "-var=gpu_type=$($hardware.Gpu)", "-var=iap_member=$IapMember")
+  $variables += $gamingArgs
   $tracked = @(Get-TrackedAddresses $Directory)
   foreach ($item in @(Get-AttemptResources $Candidate)) {
     if ($item.Address -and $item.Address -notin $tracked) {
@@ -146,11 +183,22 @@ function Assert-ReviewablePlan([string]$Directory, $Candidate) {
         $_.address -notin $expected -or ($_.change.actions -join ',') -ne 'create'
       }) -or $vm.name -ne $Candidate.name -or $vm.project -ne $Project -or $vm.zone -ne $Candidate.zone -or
       $vm.machine_type -ne $hardware.Machine -or $vm.scheduling[0].provisioning_model -ne 'STANDARD' -or
-      $vm.scheduling[0].max_run_duration[0].seconds -ne 3600 -or
+      $vm.scheduling[0].max_run_duration[0].seconds -ne $runtimeSeconds -or
       $vm.scheduling[0].instance_termination_action -ne 'DELETE' -or $vm.scheduling[0].automatic_restart -ne $false -or
       $vm.guest_accelerator[0].type -ne $hardware.Gpu -or $vm.guest_accelerator[0].count -ne 1) {
     throw "Saved plan does not match the approved Standard GPU fallback in $($Candidate.zone)."
   }
+}
+
+function Enter-FallbackLock {
+  $timer = [Diagnostics.Stopwatch]::StartNew()
+  do {
+    try { return [IO.File]::Open((Join-Path $root 'execution.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [IO.IOException] {
+      if ((!$StopWinner -and !$MonitorWinner) -or $timer.Elapsed.TotalSeconds -ge 180) { throw }
+      Start-Sleep -Seconds 3
+    }
+  } while ($true)
 }
 
 $priorToken = $env:GOOGLE_OAUTH_ACCESS_TOKEN
@@ -163,12 +211,12 @@ try {
   if ($LASTEXITCODE -or -not $token) { throw 'Google Cloud authentication failed.' }
   $env:GOOGLE_OAUTH_ACCESS_TOKEN = $token
   New-Item -ItemType Directory -Path $root -Force | Out-Null
-  $lock = [IO.File]::Open((Join-Path $root 'execution.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+  $lock = Enter-FallbackLock
 
-  if (-not $Apply -and -not $MonitorWinner) { $RunId = [guid]::NewGuid().ToString('N').Substring(0, 8) }
+  if (-not $Apply -and -not $MonitorWinner -and -not $StopWinner) { $RunId = [guid]::NewGuid().ToString('N').Substring(0, 8) }
   $run = Join-Path $root $RunId
   $manifestPath = Join-Path $run 'manifest.json'
-  if (-not $Apply -and -not $MonitorWinner) {
+  if (-not $Apply -and -not $MonitorWinner -and -not $StopWinner) {
     New-Item -ItemType Directory -Path $run | Out-Null
     $candidates = for ($index = 0; $index -lt $zones.Count; $index++) {
       $nameId = if ($ReviewedRunId) { $ReviewedRunId } else { $RunId }
@@ -176,16 +224,26 @@ try {
       $directory = Join-Path $run $candidate.zone
       New-Item -ItemType Directory -Path $directory | Out-Null
       foreach ($file in $config) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $directory }
+      if ($Profile -eq 'Gaming') {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest') -Destination $directory -Recurse
+      }
       Invoke-Terraform $directory @('init', '-input=false', '-no-color', '-lockfile=readonly') | Out-Null
-      Invoke-Terraform $directory @('plan', '-input=false', '-no-color', '-out=approved.tfplan',
+      Invoke-Terraform $directory (@('plan', '-input=false', '-no-color', '-out=approved.tfplan',
         "-var=project_id=$Project", "-var=zone=$($candidate.zone)", "-var=instance_name=$($candidate.name)",
-        '-var=spot=false', '-var=one_hour_limit=true', "-var=machine_type=$($hardware.Machine)", "-var=gpu_type=$($hardware.Gpu)", "-var=iap_member=$IapMember") |
+        '-var=spot=false', '-var=one_hour_limit=true', "-var=machine_type=$($hardware.Machine)", "-var=gpu_type=$($hardware.Gpu)", "-var=iap_member=$IapMember") + $gamingArgs) |
         Select-String '^Plan:' | Write-Host
       Assert-ReviewablePlan $directory $candidate
       $candidate.planHash = (Get-FileHash -LiteralPath (Join-Path $directory 'approved.tfplan')).Hash
       $candidate
     }
-    @{ project = $Project; iapMember = $IapMember; profile = $Profile; candidates = @($candidates) } |
+    $manifestData = @{ project = $Project; iapMember = $IapMember; profile = $Profile; candidates = @($candidates) }
+    if ($Profile -eq 'Gaming') {
+      $manifestData.machine = $GamingMachine
+      $manifestData.primaryRegion = $PrimaryRegion
+      $manifestData.sessionMinutes = $SessionMinutes
+      $manifestData.streaming = [bool]$EnableStreaming
+    }
+    $manifestData |
       ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath
     $manifestHash = (Get-FileHash -LiteralPath $manifestPath).Hash
     & {
@@ -210,9 +268,13 @@ try {
   $Project = $manifest.project
   $IapMember = $manifest.iapMember
   if ($manifest.profile) { $Profile = $manifest.profile }
-  $hardware = $profiles[$Profile]
-  if (-not $hardware) { throw 'Unknown fallback hardware profile.' }
-  $zones = $hardware.Zones
+  if ($Profile -eq 'Gaming') {
+    $GamingMachine = $manifest.machine
+    $PrimaryRegion = $manifest.primaryRegion
+    $SessionMinutes = $manifest.sessionMinutes
+    $EnableStreaming = [bool]$manifest.streaming
+  }
+  Set-FallbackProfile
   if (($manifest.candidates.zone -join ',') -ne ($zones -join ',')) { throw 'Unexpected fallback zone order.' }
   foreach ($candidate in $manifest.candidates) {
     $directory = Join-Path $run $candidate.zone
@@ -222,34 +284,36 @@ try {
     Assert-ReviewablePlan $directory $candidate
   }
 
-  if ($MonitorWinner) {
+  if ($MonitorWinner -or $StopWinner) {
     $journal = Join-Path $run 'execution.log'
-    $winner = Get-Content -LiteralPath $journal -Tail 1
-    if ($winner -notmatch ' WINNER (?<zone>\S+) (?<name>\S+) (?<start>\S+)$') {
-      throw 'The batch journal does not identify an active winner.'
+    $entry = Get-Content -LiteralPath $journal -Tail 1
+    if ($entry -match ' (SESSION_CLEAN|CLEAN) ') { 'Session cleanup was already verified.'; return }
+    if ($entry -notmatch ' (?<action>WINNER|START) (?<zone>\S+) (?<name>\S+)(?: (?<start>\S+))?$') {
+      throw 'The batch journal does not identify an active attempt.'
     }
     $zone = $Matches.zone
     $name = $Matches.name
-    $deadline = [DateTimeOffset]::Parse($Matches.start).AddHours(1)
     $candidate = $manifest.candidates | Where-Object { $_.zone -eq $zone -and $_.name -eq $name }
-    if (-not $candidate) { throw 'The winner is outside the approved manifest.' }
+    if (-not $candidate) { throw 'The attempt is outside the approved manifest.' }
     $directory = Join-Path $run $zone
-    "Teardown deadline in UTC: $($deadline.ToUniversalTime().ToString('o'))"
-    # Use elapsed time as a backstop if the local wall clock differs from Compute Engine.
-    $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
-    while ([DateTimeOffset]::UtcNow -lt $deadline -and $elapsed.Elapsed.TotalHours -lt 1) {
-      try {
-        $instances = @(Get-CloudJson @('compute', 'instances', 'list', "--filter=name=$name") |
-          Where-Object name -eq $name)
-        if (-not $instances -or $instances[0].status -in @('TERMINATED', 'STOPPING', 'SUSPENDED')) {
-          'VM is no longer running. Beginning teardown.'
-          break
-        }
-      } catch {
-        Write-Warning 'Could not read VM status. The Compute Engine runtime limit is independent of this monitor.'
+    if ($MonitorWinner) {
+      if ($Matches.action -ne 'WINNER') { throw 'The batch has no active winner to monitor.' }
+      $deadline = [DateTimeOffset]::Parse($Matches.start).AddSeconds($runtimeSeconds)
+      "Teardown deadline (UTC): $($deadline.ToUniversalTime().ToString('o'))"
+      $lock.Dispose()
+      $lock = $null
+      $elapsed = [Diagnostics.Stopwatch]::StartNew()
+      while ([DateTimeOffset]::UtcNow -lt $deadline -and $elapsed.Elapsed.TotalSeconds -lt $runtimeSeconds) {
+        if ((Get-Content -LiteralPath $journal -Tail 1) -match ' SESSION_CLEAN ') { 'Session cleanup was already verified.'; return }
+        try {
+          $instances = @(Get-CloudJson @('compute', 'instances', 'list', "--filter=name=$name") | Where-Object name -eq $name)
+          if (-not $instances -or $instances[0].status -in @('TERMINATED', 'STOPPING', 'SUSPENDED')) { break }
+        } catch { Write-Warning 'Could not query VM. Compute Engine still enforces the independent runtime limit.' }
+        $seconds = [Math]::Min(20, [Math]::Max(1, [Math]::Ceiling(($deadline - [DateTimeOffset]::UtcNow).TotalSeconds)))
+        Start-Sleep -Seconds $seconds
       }
-      $seconds = [Math]::Min(20, [Math]::Max(1, [Math]::Ceiling(($deadline - [DateTimeOffset]::UtcNow).TotalSeconds)))
-      Start-Sleep -Seconds $seconds
+      $lock = Enter-FallbackLock
+      if ((Get-Content -LiteralPath $journal -Tail 1) -match ' SESSION_CLEAN ') { 'Session cleanup was already verified.'; return }
     }
     Wait-AttemptOperations $candidate | Out-Null
     $token = & gcloud.cmd auth print-access-token
@@ -289,12 +353,17 @@ try {
       Tee-Object -FilePath $log | Write-Host
     $result = $LASTEXITCODE
     if ($result -eq 0) {
-      $vm = Get-CloudJson @('compute', 'instances', 'describe', $candidate.name, "--zone=$($candidate.zone)")
-      if ($vm.status -eq 'RUNNING' -and $vm.scheduling.provisioningModel -eq 'STANDARD' -and
+      $vm = $null
+      try {
+        $vm = Get-CloudJson @('compute', 'instances', 'describe', $candidate.name, "--zone=$($candidate.zone)")
+      } catch {
+        Write-Warning 'Could not verify the running VM. Reconciling test resources before exit.'
+      }
+      if ($vm -and $vm.status -eq 'RUNNING' -and $vm.scheduling.provisioningModel -eq 'STANDARD' -and
           $vm.machineType.Split('/')[-1] -eq $hardware.Machine -and
-          [long]$vm.scheduling.maxRunDuration.seconds -eq 3600 -and $vm.scheduling.instanceTerminationAction -eq 'DELETE' -and
+          [long]$vm.scheduling.maxRunDuration.seconds -eq $runtimeSeconds -and $vm.scheduling.instanceTerminationAction -eq 'DELETE' -and
           $vm.guestAccelerators.acceleratorType.Split('/')[-1] -eq $hardware.Gpu) {
-        $started = if ($vm.lastStartTimestamp) { [DateTimeOffset]::Parse($vm.lastStartTimestamp) } else { [DateTimeOffset]::UtcNow }
+        $started = if ($vm.lastStartTimestamp) { [DateTimeOffset]$vm.lastStartTimestamp } else { [DateTimeOffset]::UtcNow }
         "$(Get-Date -Format o) WINNER $($candidate.zone) $($candidate.name) $($started.ToString('o'))" |
           Add-Content -LiteralPath $journal
         "VM $($candidate.name) is running in $($candidate.zone). Terraform state: $directory"

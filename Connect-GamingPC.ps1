@@ -1,0 +1,45 @@
+#Requires -Version 7.0
+[CmdletBinding(DefaultParameterSetName='Rdp')]
+param(
+    [ValidatePattern('^[a-f0-9]{8}$')][string]$RunId,
+    [Parameter(ParameterSetName='Rdp')][ValidateRange(1024,65535)][int]$LocalPort = 13389,
+    [Parameter(ParameterSetName='Rdp')][switch]$ResetPassword,
+    [Parameter(ParameterSetName='Rdp')][ValidatePattern('^[a-zA-Z][a-zA-Z0-9-]{0,18}$')][string]$User = 'gamingadmin',
+    [Parameter(Mandatory,ParameterSetName='Moonlight')][switch]$Moonlight
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GamingPC.Common.ps1')
+$context = if ($RunId) { Get-GamingContext $RunId } else { Get-GamingContext -ActiveOnly }
+$status = Get-GamingStatus $context
+if ($status.Infrastructure -ne 'RUNNING') { throw 'The selected VM is not running.' }
+if ($Moonlight) {
+    if (!$context.Manifest.streaming) { throw 'Streaming was not enabled for this session.' }
+    $ip = $status.TailscaleIPv4
+    if ($ip -notmatch '^100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.\d{1,3}\.\d{1,3}$' -or !$status.Checks.StreamFirewall) {
+        throw 'Sign in to Tailscale from the VM using IAP RDP, then wait for its private streaming firewall rules.'
+    }
+    $tailscale = Get-Command tailscale.exe -ErrorAction SilentlyContinue
+    if (!$tailscale) {
+        $installed = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe'
+        if (!(Test-Path -LiteralPath $installed)) { throw 'Install and sign in to Tailscale on this client first.' }
+        $tailscale = Get-Command $installed
+    }
+    $raw = & $tailscale.Source status --json
+    if ($LASTEXITCODE) { throw 'Could not read local Tailscale status.' }
+    $local = ($raw -join [Environment]::NewLine) | ConvertFrom-Json -AsHashtable
+    $peer = @($local.Peer.Values | Where-Object { $_.HostName -eq $context.Candidate.name -and $ip -in $_.TailscaleIPs })
+    if ($local.BackendState -ne 'Running' -or $peer.Count -ne 1) { throw 'The expected VM was not found on this tailnet.' }
+    & $tailscale.Source ping --c=3 $ip
+    if ($LASTEXITCODE) { throw 'Tailscale could not reach the host.' }
+    "Add $ip as a host in Moonlight. Pair interactively using the Sunshine UI at https://localhost:47990 inside the VM."
+    return
+}
+$scope = @("--project=$($context.Manifest.project)", "--zone=$($context.Candidate.zone)")
+if ($ResetPassword) {
+    Write-Host 'Google Cloud displays the Windows password in this terminal. Keep it private.'
+    & gcloud.cmd compute reset-windows-password $context.Candidate.name @scope "--user=$User"
+    if ($LASTEXITCODE) { throw 'Windows password reset failed. Try again after the guest agent finishes initializing.' }
+}
+Write-Host "Keep this tunnel window open. In a second terminal run mstsc /v:127.0.0.1:$LocalPort and sign in as .\$User."
+& gcloud.cmd compute start-iap-tunnel $context.Candidate.name 3389 @scope "--local-host-port=127.0.0.1:$LocalPort"
+if ($LASTEXITCODE) { throw 'The IAP tunnel exited with an error.' }
