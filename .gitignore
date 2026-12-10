@@ -24,3 +24,4 @@ terraform.rc
 *.key
 *.pfx
 *.rdp
+/.terraform-fallback/

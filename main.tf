@@ -34,7 +34,7 @@ resource "google_compute_firewall" "iap_rdp" {
 
 resource "google_compute_instance" "gaming" {
   name         = var.instance_name
-  machine_type = "n1-standard-4"
+  machine_type = var.machine_type
   tags         = [local.rdp_tag]
 
   boot_disk {
@@ -47,15 +47,31 @@ resource "google_compute_instance" "gaming" {
     }
   }
 
+  lifecycle {
+    precondition {
+      condition     = (var.machine_type == "g2-standard-4") == (var.gpu_type == "nvidia-l4-vws")
+      error_message = "Use nvidia-l4-vws with g2-standard-4, or a T4 accelerator with n1-standard-4."
+    }
+  }
+
   guest_accelerator {
     type  = var.gpu_type
     count = 1
   }
 
   scheduling {
-    provisioning_model  = "STANDARD"
-    on_host_maintenance = "TERMINATE"
-    automatic_restart   = true
+    provisioning_model          = var.spot ? "SPOT" : "STANDARD"
+    preemptible                 = var.spot
+    on_host_maintenance         = "TERMINATE"
+    automatic_restart           = !var.spot && !var.one_hour_limit
+    instance_termination_action = var.one_hour_limit ? "DELETE" : (var.spot ? "STOP" : null)
+
+    dynamic "max_run_duration" {
+      for_each = var.one_hour_limit ? [3600] : []
+      content {
+        seconds = max_run_duration.value
+      }
+    }
   }
 
   network_interface {

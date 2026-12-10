@@ -85,3 +85,21 @@ gcloud compute networks list --project=$Project --filter="name~^$Prefix"
 ```
 
 The automatically created boot disk is marked for deletion with the VM. Snapshots and separately reserved addresses created outside Terraform need their own cleanup. The experiment leaves the existing project and enabled APIs in place. Review the project's billing report after usage appears.
+
+## Standard T4 zone fallback
+
+Run the PowerShell 7 script in plan mode to snapshot the Terraform configuration and generate four saved plans plus a text review. Pass your project ID, IAP member, and an absolute review file path using the parameters named below.
+
+```powershell
+.\Invoke-StandardT4Fallback.ps1 -Project $Project -IapMember 'user:you@example.com' -ReviewPath $ReviewPath
+```
+
+After explicit approval of the complete batch, apply mode takes the reviewed run ID and manifest SHA-256. The script attempts Singapore b, Singapore c, Jakarta a, and Jakarta b in order. Each attempt has its own Terraform state in the ignored repository directory `.terraform-fallback`. Keep this directory until cleanup is verified.
+
+The script advances only after confirming a capacity error and verifying cleanup in Terraform and Google Cloud. If an operation remains pending, cleanup fails, or a prior attempt is unresolved, inspect the journal and the attempt state before continuing.
+
+A verified running VM ends the sequence and is left available for the test. Use the reported attempt directory and the same project, zone, VM name, and IAP member from the manifest to review a destroy plan there after the test.
+
+### Standard L4 profile
+
+Pass `-Profile L4` in plan mode to prepare Standard `g2-standard-4` with one `nvidia-l4-vws` in Singapore `asia-southeast1-c` and then Taiwan `asia-east1-b`. This profile uses the same approval checks and verified cleanup as T4. Compute Engine independently deletes the VM after 3,600 running seconds. The winner monitor removes and verifies the remaining Terraform resources at the end of the session.

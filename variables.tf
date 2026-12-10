@@ -26,13 +26,13 @@ variable "instance_name" {
 }
 
 variable "gpu_type" {
-  description = "NVIDIA T4 accelerator SKU. The vWS SKU includes the graphics driver license."
+  description = "NVIDIA accelerator SKU. Select a vWS SKU to enable the graphics license."
   type        = string
   default     = "nvidia-tesla-t4-vws"
 
   validation {
-    condition     = contains(["nvidia-tesla-t4-vws", "nvidia-tesla-t4"], var.gpu_type)
-    error_message = "Select nvidia-tesla-t4-vws or nvidia-tesla-t4."
+    condition     = contains(["nvidia-tesla-t4-vws", "nvidia-tesla-t4", "nvidia-l4-vws"], var.gpu_type)
+    error_message = "Select nvidia-tesla-t4-vws, nvidia-tesla-t4, or nvidia-l4-vws."
   }
 }
 
@@ -40,4 +40,27 @@ variable "iap_member" {
   description = "Optional IAM principal for this VM's IAP RDP tunnel, e.g. user:you@example.com."
   type        = string
   default     = null
+}
+
+variable "spot" {
+  description = "Use interruptible Spot capacity. A preempted VM stops and retains its boot disk until teardown."
+  type        = bool
+  default     = false
+}
+
+variable "one_hour_limit" {
+  description = "Ask Compute Engine to delete the VM after one running hour."
+  type        = bool
+  default     = false
+}
+
+variable "machine_type" {
+  description = "Compute Engine VM type for the selected accelerator."
+  type        = string
+  default     = "n1-standard-4"
+
+  validation {
+    condition     = contains(["n1-standard-4", "g2-standard-4"], var.machine_type)
+    error_message = "Select n1-standard-4 or g2-standard-4."
+  }
 }
