@@ -12,7 +12,7 @@ function Invoke-Retry([scriptblock]$Action, [int]$Attempts = 3, [int]$DelaySecon
 
 function Get-GamingReadiness($Checks, [bool]$Streaming) {
     if (!$Checks.L4 -or !$Checks.Driver -or !$Checks.WDDM -or !$Checks.VwsLicensed -or
-        !$Checks.Epic -or !$Checks.RdpPolicies -or !$Checks.Runtimes) { return 'verifying' }
+        !$Checks.Epic -or !$Checks.RdpPolicies -or !$Checks.Runtimes -or !$Checks.AudioServices) { return 'verifying' }
     if (!$Streaming) { return 'ready' }
     if (!$Checks.SunshineService) { return 'verifying' }
     if (!$Checks.Tailscale) { return 'awaiting-authentication' }
@@ -60,6 +60,29 @@ function Request-GamingReboot([string]$Path, $State, [scriptblock]$Restart = { R
     $State.rebootRequestedUtc = [DateTimeOffset]::UtcNow.ToString('o')
     Write-GamingInstallState $Path $State
     & $Restart
+}
+
+function Test-GamingAudioServices {
+    foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if (!$service -or $service.StartType -ne 'Automatic' -or $service.Status -ne 'Running') {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Enable-GamingAudioServices {
+    foreach ($name in 'AudioEndpointBuilder', 'Audiosrv') {
+        $service = Get-Service -Name $name -ErrorAction Stop
+        if ($service.StartType -ne 'Automatic') {
+            Set-Service -Name $name -StartupType Automatic -ErrorAction Stop
+        }
+        if ($service.Status -ne 'Running') {
+            Start-Service -Name $name -ErrorAction Stop
+        }
+    }
+    if (!(Test-GamingAudioServices)) { throw 'Windows audio services are not automatic and running.' }
 }
 
 if ($LibraryOnly) { return }
@@ -235,6 +258,7 @@ function Publish-Readiness([bool]$Streaming) {
         VwsLicensed = $license -match '(?im)License Status\s*:\s*Licensed\b'
         Epic = Test-EpicInstall
         RdpPolicies = (@($rdpValues | Where-Object { $policy.$_ -eq 1 }).Count -eq 3)
+        AudioServices = Test-GamingAudioServices
         Runtimes = (Test-VcRuntime x64) -and (Test-VcRuntime x86) -and (Test-DirectXRuntime)
         SunshineService = $null; Tailscale = $null; StreamFirewall = $null; HeadlessProbe = $null
     }
@@ -353,6 +377,7 @@ try {
             if (!(Test-EpicInstall)) { throw 'Epic Launcher executable not detected after installation.' }
         }
     }
+    Invoke-InstallStep 'windows-audio' { Enable-GamingAudioServices }
     Invoke-InstallStep 'rdp-policies' {
         if (!(Get-NetFirewallRule -Name 'CloudGaming-IAP-RDP' -ErrorAction SilentlyContinue)) {
             New-NetFirewallRule -Name 'CloudGaming-IAP-RDP' -DisplayName 'Allow RDP from Google IAP' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 3389 -RemoteAddress '35.235.240.0/20' -Profile Any | Out-Null

@@ -133,6 +133,8 @@ The duration can be 15–480 minutes. It includes Windows startup, downloads, an
 
 The Google Windows Server 2022 image runs the guest bootstrap at startup. It installs the pinned [Google GRID script](https://docs.cloud.google.com/compute/docs/gpus/install-grid-drivers), publisher-verified Epic Launcher and Microsoft Visual C++ x86/x64 and legacy DirectX packages, then sets the three Remote Desktop hardware acceleration policies. It replaces broad Windows RDP rules with an IAP-source allow rule. The script records completed steps, retries each installer up to three times, schedules post-reboot probes, and stores logs in `C:\ProgramData\CloudGaming\logs`. Guest attributes contain advisory status and no credentials.
 
+The bootstrap configures Windows Audio Endpoint Builder and Windows Audio for automatic startup and starts them in dependency order. After reboot, the controller's `Checks.AudioServices` must confirm both services are automatic and running before the guest reports `ready`. Actual audio playback over IAP RDP and through Sunshine/Moonlight requires a live test in each session type.
+
 | Status | Meaning |
 |---|---|
 | `PLAN_READY` or `START` | A plan exists or Terraform is creating the infrastructure |

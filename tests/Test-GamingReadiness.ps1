@@ -22,8 +22,11 @@ Assert-Equal $failed $true 'Permanent failure must surface'
 Assert-Equal $attempts 3 'Permanent retry count must be bounded'
 
 $checks = @{ L4 = $true; Driver = $true; WDDM = $true; VwsLicensed = $true; Epic = $true; RdpPolicies = $true
-    Runtimes = $true; SunshineService = $true; Tailscale = $false; StreamFirewall = $false; HeadlessProbe = $false }
+    AudioServices = $true; Runtimes = $true; SunshineService = $true; Tailscale = $false; StreamFirewall = $false; HeadlessProbe = $false }
 Assert-Equal (Get-GamingReadiness $checks $false) 'ready' 'RDP-only path can be ready'
+$checks.AudioServices = $false
+Assert-Equal (Get-GamingReadiness $checks $false) 'verifying' 'Stopped audio blocks readiness'
+$checks.AudioServices = $true
 $checks.VwsLicensed = $false
 Assert-Equal (Get-GamingReadiness $checks $true) 'verifying' 'Unlicensed GPU cannot be ready'
 $checks.VwsLicensed = $true
@@ -51,6 +54,38 @@ try {
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {
         $ErrorActionPreference = 'Stop'
         . $env:GAMING_BOOTSTRAP_TEST_PATH -LibraryOnly
+        if ($PSVersionTable.PSVersion.ToString() -notlike '5.1.*') { throw 'Expected Windows PowerShell 5.1.' }
+        & {
+            $services = @{
+                AudioEndpointBuilder = [pscustomobject]@{ StartType = 'Disabled'; Status = 'Stopped' }
+                Audiosrv = [pscustomobject]@{ StartType = 'Disabled'; Status = 'Stopped' }
+            }
+            $calls = New-Object 'System.Collections.Generic.List[string]'
+            function Get-Service { [CmdletBinding()] param($Name) $services[$Name] }
+            function Set-Service {
+                [CmdletBinding()] param($Name, $StartupType)
+                $calls.Add("configure:$Name")
+                $services[$Name].StartType = $StartupType
+            }
+            function Start-Service {
+                [CmdletBinding()] param($Name)
+                $calls.Add("start:$Name")
+                $services[$Name].Status = 'Running'
+            }
+            if (Test-GamingAudioServices) { throw 'Disabled audio passed readiness.' }
+            Enable-GamingAudioServices
+            if (($calls -join ',') -ne 'configure:AudioEndpointBuilder,start:AudioEndpointBuilder,configure:Audiosrv,start:Audiosrv') {
+                throw 'Audio services were not enabled and started in dependency order.'
+            }
+            Enable-GamingAudioServices
+            if ($calls.Count -ne 4 -or !(Test-GamingAudioServices)) { throw 'Repeated audio setup changed healthy services.' }
+            $services.Audiosrv.Status = 'Stopped'
+            if (Test-GamingAudioServices) { throw 'Audio stopped after reboot passed readiness.' }
+            $services.Audiosrv.Status = 'Running'
+            $services.AudioEndpointBuilder.StartType = 'Manual'
+            if (Test-GamingAudioServices) { throw 'Non-automatic endpoint builder passed readiness.' }
+        }
+        'PASS: Windows PowerShell 5.1 ran audio configuration, idempotency, and readiness checks with simulated services.'
         $ProgressPreference = 'SilentlyContinue'
         $path = Join-Path ([IO.Path]::GetTempPath()) ("cloud-gaming-state-{0}.json" -f [guid]::NewGuid())
         try {
@@ -105,7 +140,7 @@ try {
         }
         exit 0
     }
-    if ($LASTEXITCODE) { throw 'Windows PowerShell state persistence test failed.' }
+    if ($LASTEXITCODE) { throw 'Windows PowerShell bootstrap tests failed.' }
 } finally { Remove-Item Env:GAMING_BOOTSTRAP_TEST_PATH }
 $log = @(
     '2026-12-10T13:11:00.113Z [WARNING]: Script "windows-startup-script-ps1" failed with error: exit status 9'
@@ -115,7 +150,7 @@ $log = @(
 Assert-Equal (Get-GamingStartupExit $log ([DateTimeOffset]::Parse('2026-12-10T13:15:00Z'))).ExitCode 1 'Detect recent Windows startup exit'
 Assert-Equal (Get-GamingStartupExit $log ([DateTimeOffset]::Parse('2026-12-10T13:19:00Z'))) $null 'Ignore failures predating newer readiness'
 # Exercise the actual status command with a fresh legacy heartbeat and an older runner failure.
-$fixture = @{ version = 1; updatedUtc = '2026-12-10T13:20:00Z'; phase = 'installing'; step = 'initializing' }
+$fixture = @{ version = 1; updatedUtc = [DateTimeOffset]::UtcNow.ToString("o"); phase = 'installing'; step = 'initializing' }
 function gcloud.cmd {
     $global:LASTEXITCODE = 0
     switch ($args[2]) {
@@ -135,4 +170,15 @@ Assert-Equal $failedGuest.GuestPhase 'failed' 'A polling heartbeat must not hide
 Assert-Equal $failedGuest.StartupExitCode 1 'Startup runner exit code must reach status'
 $fixture.bootstrapStartedUtc = '2026-12-10T13:22:00Z'
 Assert-Equal (Get-GamingStatus $context).GuestPhase 'installing' 'A new bootstrap invocation supersedes its previous failure'
+$fixture.phase = 'verifying'
+$fixture.step = 'readiness'
+$fixture.checks = @{ AudioServices = $false }
+$audioStatus = Get-GamingStatus $context
+Assert-Equal $audioStatus.GuestPhase 'verifying' 'Controller must report pending audio readiness'
+Assert-Equal $audioStatus.Checks.AudioServices $false 'Controller must expose failed audio check'
+$fixture.phase = 'ready'
+$fixture.checks.AudioServices = $true
+$audioStatus = Get-GamingStatus $context
+Assert-Equal $audioStatus.GuestPhase 'ready' 'Controller must report guest readiness after audio passes'
+Assert-Equal $audioStatus.Checks.AudioServices $true 'Controller must expose successful audio check'
 'PASS: bounded retries, readiness, live-status failure handling fixtures, telemetry validation, and costs.'
