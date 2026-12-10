@@ -1,0 +1,5 @@
+project_id    = "your-gcp-project-id"
+zone          = "asia-south1-a"
+instance_name = "gcp-cloud-gaming"
+gpu_type      = "nvidia-tesla-t4-vws"
+# iap_member  = "user:you@example.com"
