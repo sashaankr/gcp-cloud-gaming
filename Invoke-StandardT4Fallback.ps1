@@ -41,6 +41,9 @@ param(
   [Parameter(ParameterSetName = 'Plan')]
   [switch]$EnableStreaming,
 
+  [Parameter(ParameterSetName = 'Plan')]
+  [switch]$PrimaryOnly,
+
   [Parameter(Mandatory, ParameterSetName = 'Monitor')]
   [switch]$MonitorWinner,
 
@@ -79,6 +82,7 @@ function Set-FallbackProfile {
         $SessionMinutes -lt 15 -or $SessionMinutes -gt 480) { throw 'Invalid gaming manifest configuration.' }
     $locations = if ($PrimaryRegion -eq 'Singapore') { @('asia-southeast1-c', 'asia-east1-b') }
       else { @('asia-east1-b', 'asia-southeast1-c') }
+    if ($PrimaryOnly) { $locations = @($locations[0]) }
     $script:hardware = @{ Zones = $locations; Machine = $GamingMachine; Gpu = 'nvidia-l4-vws' }
     $script:runtimeSeconds = 60 * $SessionMinutes
     $script:gamingArgs = @('-var=configure_gaming=true', "-var=session_minutes=$SessionMinutes",
@@ -242,6 +246,7 @@ try {
       $manifestData.primaryRegion = $PrimaryRegion
       $manifestData.sessionMinutes = $SessionMinutes
       $manifestData.streaming = [bool]$EnableStreaming
+      $manifestData.primaryOnly = [bool]$PrimaryOnly
     }
     $manifestData |
       ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath
@@ -273,6 +278,7 @@ try {
     $PrimaryRegion = $manifest.primaryRegion
     $SessionMinutes = $manifest.sessionMinutes
     $EnableStreaming = [bool]$manifest.streaming
+    $PrimaryOnly = [bool]$manifest.primaryOnly
   }
   Set-FallbackProfile
   if (($manifest.candidates.zone -join ',') -ne ($zones -join ',')) { throw 'Unexpected fallback zone order.' }

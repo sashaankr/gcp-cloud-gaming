@@ -85,6 +85,16 @@ try {
             $services.AudioEndpointBuilder.StartType = 'Manual'
             if (Test-GamingAudioServices) { throw 'Non-automatic endpoint builder passed readiness.' }
         }
+        if (Test-GamingConsoleSession { cmd.exe /c 'echo No User exists for * 1>&2 & exit /b 1' }) {
+            throw 'No signed-in user passed the console check.'
+        }
+        if (Test-GamingConsoleSession { cmd.exe /c 'echo gamer rdp-tcp#0 2 Active' }) {
+            throw 'An active RDP session passed the console check.'
+        }
+        if (!(Test-GamingConsoleSession { cmd.exe /c 'echo gamer console 2 Active' })) {
+            throw 'An active console session failed the console check.'
+        }
+        'PASS: Windows PowerShell 5.1 handled native stderr and distinguished RDP from console.'
         'PASS: Windows PowerShell 5.1 ran audio configuration, idempotency, and readiness checks with simulated services.'
         $ProgressPreference = 'SilentlyContinue'
         $path = Join-Path ([IO.Path]::GetTempPath()) ("cloud-gaming-state-{0}.json" -f [guid]::NewGuid())

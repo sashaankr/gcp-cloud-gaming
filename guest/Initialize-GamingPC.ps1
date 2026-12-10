@@ -85,6 +85,15 @@ function Enable-GamingAudioServices {
     if (!(Test-GamingAudioServices)) { throw 'Windows audio services are not automatic and running.' }
 }
 
+function Test-GamingConsoleSession([scriptblock]$Query = { quser.exe }) {
+    # Windows PowerShell can turn native stderr into a terminating error when nobody is signed in.
+    $ErrorActionPreference = 'Continue'
+    $sessions = (& $Query 2>&1) -join [Environment]::NewLine
+    if ($LASTEXITCODE -ne 0) { return $false }
+    return ($sessions -match '(?im)^.*\sconsole\s+\d+\s+Active\b') -and
+        ($sessions -notmatch '(?im)\brdp-tcp#\d+\s+\d+\s+Active\b')
+}
+
 if ($LibraryOnly) { return }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -270,9 +279,8 @@ function Publish-Readiness([bool]$Streaming) {
         $checks.SunshineService = (Get-Service -Name SunshineService -ErrorAction SilentlyContinue).Status -eq 'Running'
         $sunLog = Join-Path $sunshine 'config\sunshine.log'
         $logs = (Get-Content -LiteralPath $sunLog -Tail 250 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
-        $sessions = (& quser.exe 2>$null) -join [Environment]::NewLine
         # Preliminary probe. Moonlight Desktop streaming with RDP disconnected is the end-to-end test.
-        $checks.HeadlessProbe = $sessions -notmatch '(?im)rdp-tcp#\d+\s+\d+\s+Active\b' -and
+        $checks.HeadlessProbe = (Test-GamingConsoleSession) -and
             $gpu -match ',\s*Enabled\s*$' -and $logs -match '(?i)Found H\.264 encoder: h264_nvenc' -and
             $logs -notmatch '(?i)Unable to find (?:a )?(?:display|working encoder)|No display'
     }
