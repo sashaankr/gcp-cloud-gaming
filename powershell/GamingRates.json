@@ -1,0 +1,15 @@
+{
+  "basis": "Previous infrastructure estimates (December 2026); refresh before live use",
+  "regions": {
+    "Singapore": { "small": 0.872018928, "large": 1.053116256, "diskPerGiBMonth": 0.11 },
+    "Taiwan": { "small": 0.818441088, "large": 0.988411576, "diskPerGiBMonth": 0.10 }
+  },
+  "windowsSmallHourly": 0.184,
+  "windowsLargeHourly": 0.368,
+  "workstationAndIPv4Hourly": 0.205,
+  "defaultEgressPerGiB": 0.12,
+  "rdpEstimateMbps": 15,
+  "moonlightEstimateMbps": 20,
+  "bootDiskGiB": 100,
+  "hoursPerMonth": 730
+}

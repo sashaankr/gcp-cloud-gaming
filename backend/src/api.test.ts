@@ -160,6 +160,6 @@ test('restart recovers interrupted deployment, original deadline, and interrupte
   const clean = await third.call('state')
   assert.equal(clean.phase, 'clean')
   assert.equal(clean.history.length, 1)
-  assert.equal(clean.history[0].cost, 1.35)
+  assert.equal(clean.history[0].cost, 1.28)
   await third.app.close()
 })

@@ -1,7 +1,7 @@
 import { Button } from '@chakra-ui/react'
 import { FiArrowRight, FiCpu, FiHardDrive, FiMonitor, FiZap } from 'react-icons/fi'
 import type { Configuration as Config } from '../../../backend/src/contracts'
-import { estimatedCost, zone } from '../../../backend/src/contracts'
+import { estimatedCost, estimatedEgress, zone } from '../../../backend/src/contracts'
 
 export type Change = (patch: Partial<Config>) => void
 export const usd = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value)
@@ -57,6 +57,6 @@ export function Estimate({ config }: { config: Config }) {
     <h2>Session estimate</h2>
     <strong>{usd(estimatedCost(config))}</strong>
     <p>{config.minutes} minutes in {config.region}</p>
-    <div className="estimate-note">Illustrative USD for this simulation. Actual usage, egress, taxes and credits vary.</div>
+    <div className="estimate-note">Estimated infrastructure only. Potential egress {usd(estimatedEgress(config).usd)} at {estimatedEgress(config).mbps} Mbps. Taxes and credits excluded.</div>
   </section>
 }

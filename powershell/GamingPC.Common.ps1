@@ -135,21 +135,18 @@ function Get-GamingStatus($Context) {
 }
 
 function Get-GamingCost([string]$Machine, [int]$Minutes, [double]$BitrateMbps, [double]$EgressUsdPerGiB) {
-    $rates = @(
-        @{ Name = 'Singapore'; Small = 0.872018928; Large = 1.053116256; Disk = 0.11 }
-        @{ Name = 'Taiwan'; Small = 0.818441088; Large = 0.988411576; Disk = 0.10 }
-    )
+    $pricing = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'GamingRates.json') -Raw | ConvertFrom-Json -AsHashtable
     $hours = $Minutes / 60.0
-    foreach ($region in $rates) {
-        $compute = if ($Machine -eq 'g2-standard-8') { $region.Large } else { $region.Small }
-        $windows = if ($Machine -eq 'g2-standard-8') { 0.368 } else { 0.184 }
-        $disk = 100 * $region.Disk / 730 * $hours
+    foreach ($region in $pricing.regions.GetEnumerator()) {
+        $compute = if ($Machine -eq 'g2-standard-8') { $region.Value.large } else { $region.Value.small }
+        $windows = if ($Machine -eq 'g2-standard-8') { $pricing.windowsLargeHourly } else { $pricing.windowsSmallHourly }
+        $disk = $pricing.bootDiskGiB * $region.Value.diskPerGiBMonth / $pricing.hoursPerMonth * $hours
         $transfer = $BitrateMbps * 1000000 / 8 * 60 * $Minutes / [Math]::Pow(1024, 3)
         [pscustomobject]@{
-            Region = $region.Name; VmAndLicensesUsd = [Math]::Round(($compute + $windows + 0.205) * $hours, 4)
+            Region = $region.Key; VmAndLicensesUsd = [Math]::Round(($compute + $windows + $pricing.workstationAndIPv4Hourly) * $hours, 4)
             DiskUsd = [Math]::Round($disk, 4); EgressGiB = [Math]::Round($transfer, 2)
             EgressUsd = [Math]::Round($transfer * $EgressUsdPerGiB, 4)
-            TotalUsd = [Math]::Round(($compute + $windows + 0.205) * $hours + $disk + $transfer * $EgressUsdPerGiB, 4)
+            TotalUsd = [Math]::Round(($compute + $windows + $pricing.workstationAndIPv4Hourly) * $hours + $disk + $transfer * $EgressUsdPerGiB, 4)
         }
     }
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@chakra-ui/react'
 import { motion, MotionConfig } from 'framer-motion'
 import { FiActivity, FiArrowUpRight, FiClock, FiGrid, FiMonitor, FiSettings, FiShield, FiZap } from 'react-icons/fi'
-import { alternate, estimatedCost, scenarios } from '../../backend/src/contracts'
+import { alternate, estimatedCost, estimatedEgress, scenarios } from '../../backend/src/contracts'
 import type { Configuration, Scenario } from '../../backend/src/contracts'
 import { Duration, Estimate, MachineConfig, usd } from './components/Configuration'
 import { CurrentSession } from './components/Session'
@@ -49,7 +49,7 @@ export function App() {
       </aside>
       <main>
         <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div>
-          <span className="badge"><i className={online ? '' : 'offline'}/>{online ? 'Simulation online' : 'Reconnecting'}</span>
+          <span className="badge"><i className={online ? '' : 'offline'}/>{online ? 'Simulation only · Online' : 'Reconnecting'}</span>
         </header>
         <div className="content">
           {error && <div className="error-banner" role="alert">{error}</div>}
@@ -116,7 +116,8 @@ export function App() {
       {s && plan && review && <Modal title="Review simulated deployment" close={() => setReview(false)}>
         <p className="muted">{s.configuration.minutes} minutes · {s.configuration.streaming ? 'RDP + Moonlight' : 'RDP Only'}</p>
         <div className="plan-prices">{[s.configuration.region, alternate(s.configuration.region)].map(region => <div key={region}>{region}<strong>{usd(estimatedCost(s.configuration, region))}</strong></div>)}</div>
-        <p className="muted">Illustrative full-session estimates. Only one region can win.</p>
+        <p className="muted">Infrastructure estimates for the full session. Only one region can win.</p>
+        <p className="muted">Potential egress {usd(estimatedEgress(s.configuration).usd)} at {estimatedEgress(s.configuration).mbps} Mbps for the full session. Taxes and credits excluded.</p>
         <pre>{plan.text}</pre><p className="plan-hash"><strong>SHA-256</strong> {plan.hash}</p>
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="dialog-actions"><Button className="secondary" onClick={() => setReview(false)}>Back</Button>
