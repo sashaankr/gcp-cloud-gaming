@@ -120,6 +120,29 @@ try {
         }
         'PASS: Windows PowerShell 5.1 handled native stderr and distinguished RDP from console.'
         'PASS: Windows PowerShell 5.1 ran audio configuration, idempotency, and readiness checks with simulated services.'
+        . (Join-Path (Split-Path -Parent $env:GAMING_BOOTSTRAP_TEST_PATH) 'Complete-GamingStreaming.ps1') -LibraryOnly
+        & {
+            Remove-Item Env:SESSIONNAME -ErrorAction SilentlyContinue
+            if (!(Test-GamingRdpHandoffSession 2 { cmd.exe /c 'echo ^>rdp-tcp#0 gamingadmin 2 Active' })) {
+                throw 'Handoff rejected the current active RDP session when SESSIONNAME was absent.'
+            }
+            if (Test-GamingRdpHandoffSession 2 { cmd.exe /c 'echo rdp-tcp#0 gamingadmin 12 Active' }) {
+                throw 'Handoff accepted a different active RDP session.'
+            }
+            if (Test-GamingRdpHandoffSession 2 { cmd.exe /c 'echo rdp-tcp#0 gamingadmin 2 Disc' }) {
+                throw 'Handoff accepted a disconnected RDP session.'
+            }
+            if (Test-GamingRdpHandoffSession 2 { cmd.exe /c 'echo console gamingadmin 2 Active' }) {
+                throw 'Handoff accepted an existing console session.'
+            }
+            if (Test-GamingRdpHandoffSession 0 { throw 'Must reject session zero before querying.' }) {
+                throw 'Handoff accepted a service session.'
+            }
+            if (Test-GamingRdpHandoffSession 2 { cmd.exe /c 'echo Access denied 1>&2 & exit /b 1' }) {
+                throw 'Handoff accepted a failed session query.'
+            }
+        }
+        'PASS: Windows PowerShell 5.1 handoff validates the current active RDP session ID without SESSIONNAME.'
         $ProgressPreference = 'SilentlyContinue'
         $path = Join-Path ([IO.Path]::GetTempPath()) ("cloud-gaming-state-{0}.json" -f [guid]::NewGuid())
         try {

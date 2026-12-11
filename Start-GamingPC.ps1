@@ -81,8 +81,10 @@ while ($watch.Elapsed.TotalMinutes -lt $WaitMinutes) {
         & $GamingRunner -StopWinner -RunId $runId -ApprovedManifestHash $context.ManifestHash
         throw "Guest installation failed at $($status.Step). Session cleanup was verified."
     }
-    if ($status.GuestPhase -eq 'ready' -and $LaunchMoonlight) {
+    if ($LaunchMoonlight -and (Test-GamingMoonlightLaunch $status)) {
         & (Join-Path $PSScriptRoot 'Connect-GamingPC.ps1') -RunId $runId -Moonlight -Launch -Resolution $Resolution -Fps $Fps -BitrateMbps $BitrateMbps
+        $status
+        return
     }
     if ($status.Infrastructure -eq 'SESSION_CLEAN' -or $status.GuestPhase -eq 'ready' -or
         (!$LaunchMoonlight -and $status.GuestPhase -in 'awaiting-authentication','awaiting-stream-test')) {

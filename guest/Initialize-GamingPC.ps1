@@ -192,11 +192,13 @@ function Get-NvidiaSmi {
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
 
-function Test-EpicInstall {
+function Get-EpicLauncherExecutable {
     foreach ($base in $env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) {
-        if (Test-Path -LiteralPath "$base\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe") { return $true }
+        if (!$base) { continue }
+        $path = Join-Path $base 'Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe'
+        $launcher = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+        if ($launcher -and !$launcher.PSIsContainer) { return $launcher }
     }
-    return $false
 }
 
 function Test-VcRuntime([string]$Architecture) {
@@ -275,17 +277,22 @@ function Publish-Readiness([bool]$Streaming) {
         $license = (& $smi -q 2>$null) -join [Environment]::NewLine
     }
     $policy = Get-ItemProperty -LiteralPath $terminalPolicy -ErrorAction SilentlyContinue
+    $epicLauncher = Get-EpicLauncherExecutable
+    $epicLegacyVersion = $epicLauncher.VersionInfo.FileVersion
+    if ($epicLegacyVersion -notmatch '^\d+(?:\.\d+){1,3}$') { $epicLegacyVersion = $null }
     $checks = [ordered]@{
         L4 = $gpu -match '(?i)(^|,\s*)NVIDIA L4(?:,|\s)'
         Driver = $gpu -match '\b\d{3}\.\d+\b'
         WDDM = $gpu -match '\bWDDM\b'
         VwsLicensed = $license -match '(?im)License Status\s*:\s*Licensed\b'
-        Epic = Test-EpicInstall
+        Epic = [bool]$epicLauncher
+        EpicLegacyFileVersion = $epicLegacyVersion
         RdpPolicies = (@($rdpValues | Where-Object { $policy.$_ -eq 1 }).Count -eq 3)
         AudioServices = Test-GamingAudioServices
         Runtimes = (Test-VcRuntime x64) -and (Test-VcRuntime x86) -and (Test-DirectXRuntime)
         SunshineService = $null; Tailscale = $null; StreamFirewall = $null; HeadlessProbe = $null
         ConsoleSession = $null; ConsoleAudioEndpoint = $null
+        GpuDisplayActive = $null; SunshineNvencDetected = $null; SunshineDisplayOrEncoderError = $null
     }
     $tailIp = ''
     if ($Streaming) {
@@ -298,9 +305,11 @@ function Publish-Readiness([bool]$Streaming) {
         # Preliminary probe. Moonlight Desktop streaming with RDP disconnected is the end-to-end test.
         $checks.ConsoleSession = Test-GamingConsoleSession
         if ($checks.ConsoleSession) { $checks.ConsoleAudioEndpoint = Test-GamingRenderEndpoint }
-        $checks.HeadlessProbe = $checks.ConsoleSession -and
-            $gpu -match ',\s*Enabled\s*$' -and $logs -match '(?i)Found H\.264 encoder: h264_nvenc' -and
-            $logs -notmatch '(?i)Unable to find (?:a )?(?:display|working encoder)|No display'
+        $checks.GpuDisplayActive = $gpu -match ',\s*Enabled\s*$'
+        $checks.SunshineNvencDetected = $logs -match '(?i)Found H\.264 encoder: h264_nvenc'
+        $checks.SunshineDisplayOrEncoderError = $logs -match '(?i)Unable to find (?:a )?(?:display|working encoder)|No display'
+        $checks.HeadlessProbe = $checks.ConsoleSession -and $checks.GpuDisplayActive -and
+            $checks.SunshineNvencDetected -and !$checks.SunshineDisplayOrEncoderError
     }
     Write-GamingStatus (Get-GamingReadiness $checks $Streaming) 'readiness' $checks $tailIp
 }
@@ -396,11 +405,12 @@ try {
         }
     }
     Invoke-InstallStep 'epic' {
-        if (!(Test-EpicInstall)) {
+        if (!(Get-EpicLauncherExecutable)) {
+            # Epic publishes this MSI as the legacy launcher. Preview uses a separate EXE.
             $url = 'https://launcher-public-service-prod06.ol.epicgames.com/launcher/api/installer/download/EpicGamesLauncherInstaller.msi'
             $epic = Get-Installer $url 'epic.msi' 'CN=Epic Games Inc\.?(?:,|$)|CN="Epic Games Inc\.?"'
             Install-Msi $epic 'epic' 'SHOULD_RUN_LAUNCHER=0'
-            if (!(Test-EpicInstall)) { throw 'Epic Launcher executable not detected after installation.' }
+            if (!(Get-EpicLauncherExecutable)) { throw 'Epic Launcher executable not detected after installation.' }
         }
     }
     Invoke-InstallStep 'windows-audio' { Enable-GamingAudioServices }

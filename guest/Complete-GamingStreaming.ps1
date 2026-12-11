@@ -1,18 +1,32 @@
 #Requires -Version 5.1
-#Requires -RunAsAdministrator
 [CmdletBinding(DefaultParameterSetName = 'Enroll')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Enroll')][switch]$EnrollTailscale,
-    [Parameter(Mandatory, ParameterSetName = 'Handoff')][switch]$ConsoleHandoff
+    [Parameter(Mandatory, ParameterSetName = 'Handoff')][switch]$ConsoleHandoff,
+    [Parameter(Mandatory, ParameterSetName='Library')][switch]$LibraryOnly
 )
 
+function Test-GamingRdpHandoffSession([int]$SessionId, [scriptblock]$Query = {
+    & "$env:windir\System32\query.exe" session
+}) {
+    if ($SessionId -le 0) { return $false }
+    $ErrorActionPreference = 'Continue'
+    $sessions = & $Query 2>&1
+    if ($LASTEXITCODE -ne 0) { return $false }
+    return [bool]($sessions -match "^\s*>?\s*rdp-tcp#\d+\s+.+?\s+$SessionId\s+Active\b")
+}
+
+if ($LibraryOnly) { return }
 $ErrorActionPreference = 'Stop'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+if (!([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run this helper from elevated Windows PowerShell inside the VM.'
+}
 if ($ConsoleHandoff) {
-    if ($env:SESSIONNAME -notmatch '^RDP-Tcp#\d+$') {
-        throw 'Run the handoff from your own elevated RDP session.'
-    }
     $sessionId = (Get-Process -Id $PID).SessionId
-    if ($sessionId -le 0) { throw 'An interactive session is required.' }
+    if (!(Test-GamingRdpHandoffSession $sessionId)) {
+        throw 'The current PowerShell process must belong to an active RDP session.'
+    }
     & "$env:windir\System32\tscon.exe" $sessionId /dest:console
     if ($LASTEXITCODE) { throw 'Console handoff failed. Keep IAP RDP available for recovery.' }
     return
