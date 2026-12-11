@@ -1,4 +1,4 @@
-import type { Snapshot } from '../../../backend/src/contracts'
+import type { CredentialState, Snapshot, WindowsCredentials } from '../../../backend/src/contracts'
 
 export async function json<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
@@ -11,6 +11,14 @@ export async function json<T>(path: string, options?: RequestInit): Promise<T> {
 
 export function login() {
   return json<{ csrf: string; liveEnabled: boolean }>('/api/bootstrap', { headers: { 'X-Gaming-Bootstrap': '1' } })
+}
+
+export function getWindowsCredentials(id: string, retry: boolean, csrf: string, signal: AbortSignal) {
+  return json<{ state: CredentialState; credentials?: WindowsCredentials }>('/api/connect/credentials', {
+    method: 'POST', signal, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Gaming-CSRF': csrf },
+    body: JSON.stringify({ id, retry }),
+  })
 }
 
 export function mutate(path: string, csrf: string, method: 'POST' | 'PUT', body?: object) {

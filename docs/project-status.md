@@ -14,6 +14,10 @@
 - Moonlight streaming worked over direct Tailscale after a console handoff. Audible gameplay was confirmed after manual VB-CABLE setup. A negotiated 1080p60 stream was observed. Automated audio routing, the guest's actual display mode and automatic ephemeral node removal remain unverified. [Streaming evidence](operations.md#phase-4-live-validation-checklist)
 - The opt-in game disk preserved files across two Singapore sessions and restored the G: mount. Epic redownloaded the game. Phase 6 closed after verified deletion of the test disk. [Storage evidence](operations.md#phase-6-closure)
 
+## Phase 7.6 offline checkpoint
+
+The dashboard now supports integrated Windows credentials approved per run, an IAP tunnel acknowledgement and a cost estimate that uses cloud VM deletion time. The mock browser and backend suites and actual Windows DPAPI tests passed. [Phase 7.6 review and live checks](phase-7.6-result.md)
+
 ## Next checkpoint
 
 Phase 7.5 demonstrated dashboard deployment, backend restart recovery, RDP login and dashboard-driven cleanup. The replacement worker fix passed the Windows process regression and all 15 backend tests. Any future deployment requires separate approval. The [Phase 7.5 results](phase-7.5-result.md) track the outstanding connection acknowledgement and estimated runtime accounting issues, as well as live checks that still need coverage.

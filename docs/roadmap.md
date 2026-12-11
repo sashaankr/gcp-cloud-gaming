@@ -10,8 +10,10 @@
 | 6 | Closed | Proved retained NVMe storage survived two disposable RDP sessions. Epic redownloaded the game, so the disk was retired and its deletion verified. The opt-in capability remains. |
 | 7 | Complete | Tested a WPF simulator, then moved active development to a React local dashboard. Preserved WPF under legacy and reorganized the existing repository. |
 | 7.4 | Complete | Centralized runtime and recovery storage, aligned estimates and implemented the live provider. Offline regressions passed. |
-| 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. [Live results](phase-7.5-result.md) |
+| 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. LLive results](phase-7.5-result.md) |
 
-[CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
+| 7.6 | Offline implementation verified | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. LOffline results](phase-7.6-result.md) |
+
+LCLI milestones and investigation notes](operations.md) · LCurrent handoff and evidence](project-status.md)
 
 Later work depends on live findings. Automated virtual audio setup needs a clean-image installation and playback test. Reusable images remain an investigation and would need separate approval for cloud creation and storage. Revisit persistent game storage only for a workload with demonstrated reuse value.

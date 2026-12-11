@@ -75,7 +75,7 @@ function Get-GamingStatus($Context) {
     $result = [ordered]@{
         RunId = $Context.RunId; Zone = $Context.Candidate.zone; Instance = $Context.Candidate.name
         Infrastructure = $Context.Phase; GuestPhase = 'not-reported'; Step = ''; Checks = $null; TailscaleIPv4 = ''
-        ScheduledEndUtc = $null; CloudStartedUtc = $null; CloudDeletionUtc = $null; StartupExitCode = $null
+        ScheduledEndUtc = $null; CloudInstanceId = $null; CloudStartedUtc = $null; CloudDeletionUtc = $null; StartupExitCode = $null
     }
     if ($Context.Manifest.gameDisk) {
         $disk = $Context.Manifest.gameDisk
@@ -93,6 +93,7 @@ function Get-GamingStatus($Context) {
     }
     $instance = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
     $result.Infrastructure = $instance.status
+    if ([string]$instance.id -match '^\d+$') { $result.CloudInstanceId = [string]$instance.id }
     if ($instance.lastStartTimestamp) { $result.CloudStartedUtc = ([DateTimeOffset]$instance.lastStartTimestamp).ToUniversalTime().ToString('o') }
     if ($instance.scheduling.instanceTerminationAction -eq 'DELETE') {
         $deadline = $instance.resourceStatus.scheduling.terminationTimestamp
@@ -170,4 +171,20 @@ function Test-GamingMoonlightLaunch($Status) {
     return $Status.GuestPhase -eq 'ready' -or
         ($Status.GuestPhase -eq 'awaiting-stream-test' -and
             $Status.Checks.ConsoleSession -and $Status.Checks.StreamFirewall)
+}
+function Get-GamingVmEnded($Context) {
+    $name = $Context.Candidate.name
+    $zone = $Context.Candidate.zone
+    $project = $Context.Manifest.project
+    if ($name -cnotmatch '^gcp-cloud-gaming-f[a-f0-9]{8}-[1-9]$') { return }
+    try {
+        $raw = & gcloud.cmd compute operations list "--project=$project" --limit=100 '--sort-by=~insertTime' '--format=json(operationType,status,targetLink,endTime,error)' 2>$null
+        if ($LASTEXITCODE) { return }
+        $target = "/projects/$project/zones/$zone/instances/$name"
+        $operation = ($raw -join "`n" | ConvertFrom-Json) | Where-Object {
+            $_.operationType -eq 'delete' -and $_.status -eq 'DONE' -and !$_.error.errors.Count -and $_.endTime -and
+            $_.targetLink -and $_.targetLink.EndsWith($target, [StringComparison]::Ordinal)
+        } | Sort-Object endTime -Descending | Select-Object -First 1
+        if ($operation) { ([DateTimeOffset]$operation.endTime).ToUniversalTime().ToString('o') }
+    } catch { }
 }

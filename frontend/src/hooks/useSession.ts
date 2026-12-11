@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Snapshot } from '../../../backend/src/contracts'
-import { json, login, mutate } from '../services/api'
+import { getWindowsCredentials, json, login, mutate } from '../services/api'
 
 export function useSession() {
   const [snapshot, setSnapshot] = useState<Snapshot>()
@@ -60,5 +60,7 @@ export function useSession() {
     }
   }
 
-  return { snapshot, error, online, busy, liveEnabled, act }
+  const loadCredentials = useCallback((id: string, retry: boolean, signal: AbortSignal) => getWindowsCredentials(id, retry, csrf.current, signal), [])
+
+  return { snapshot, error, online, busy, liveEnabled, act, loadCredentials }
 }

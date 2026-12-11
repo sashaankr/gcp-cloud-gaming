@@ -18,6 +18,10 @@ const configSchema = closedObject({
   project: { type: 'string', pattern: '^([a-z][a-z0-9-]{4,28}[a-z0-9])?$' },
   scenario: { enum: scenarios },
 })
+const credentialApprovalSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'hash'],
+  properties: { id: { type: 'string', pattern: '^[a-f0-9]{8}$' }, hash: { type: 'string', pattern: '^[a-f0-9]{64}$' }, generateCredentials: { type: 'boolean' } },
+}
 const approvalSchema = closedObject({
   id: { type: 'string', pattern: '^[a-f0-9]{8}$' },
   hash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
@@ -146,13 +150,20 @@ export function createApi(simulation: Session, options: {
   }
   app.put<{ Body: Configuration }>('/api/configuration', { schema: { body: configSchema } }, req => run(() => { session.configure(req.body) }))
   app.post<{ Body: { revision: number } }>('/api/plan', { schema: { body: revisionSchema } }, req => run(() => { session.plan(req.body.revision, now()) }))
-  app.post<{ Body: { id: string; hash: string } }>('/api/approve', { schema: { body: approvalSchema } }, req => run(() => { session.approve(req.body.id, req.body.hash, now()) }))
+  app.post<{ Body: { id: string; hash: string; generateCredentials?: boolean } }>('/api/approve', { schema: { body: credentialApprovalSchema } }, req => run(() => {
+    const { id, hash, generateCredentials } = req.body
+    if (options.live && session === options.live) options.live.approve(id, hash, now(), generateCredentials === true)
+    else session.approve(id, hash, now())
+  }))
   app.post('/api/stop', () => run(() => { session.stop(now()) }))
   app.post('/api/streaming/setup', () => run(() => { session.setup(now()) }))
-  app.post('/api/connect/credentials', () => run(() => {
-    if (!options.live || session !== options.live) throw new Conflict('Credential setup is available only in live mode.')
-    options.live.openCredentials()
-  }))
+  app.post<{ Body: { id: string; retry: boolean } }>('/api/connect/credentials', {
+    schema: { body: closedObject({ id: { type: 'string', pattern: '^[a-f0-9]{8}$' }, retry: { type: 'boolean' } }) },
+  }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store, private, max-age=0').header('Pragma', 'no-cache')
+    if (!options.live || session !== options.live) throw new Conflict('Credentials are available only in live mode.')
+    return options.live.windowsCredentials(req.body.id, req.body.retry, now())
+  })
   app.post('/api/connect/rdp', () => run(() => { session.connect('rdp', now()) }))
   app.post('/api/connect/moonlight', () => run(() => { session.connect('moonlight', now()) }))
 

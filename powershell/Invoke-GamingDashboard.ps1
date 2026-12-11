@@ -7,6 +7,8 @@ $InformationPreference = 'SilentlyContinue'
 $WarningPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'GamingPC.Common.ps1')
 . (Join-Path $PSScriptRoot 'GamingPC.Monitor.ps1')
+. (Join-Path $PSScriptRoot 'GamingPC.Credentials.ps1')
+. (Join-Path $PSScriptRoot 'GamingPC.Rdp.ps1')
 
 function Get-DashboardRun {
     $active = foreach ($dir in Get-ChildItem -LiteralPath $GamingStateRoot -Directory -ErrorAction SilentlyContinue) {
@@ -29,7 +31,19 @@ function Get-DashboardStatus($context) {
     foreach ($name in 'L4','Driver','WDDM','VwsLicensed','Epic','Runtimes','RdpPolicies','AudioServices','SunshineService','StreamFirewall','ConsoleSession','ConsoleAudioEndpoint') {
         if ($null -ne $status.Checks.$name) { $checks[$name] = [bool]$status.Checks.$name }
     }
+    $vmEnded = $null
+    if (!$recoveredUnstarted -and ($context.Phase -eq 'SESSION_CLEAN' -or $status.Infrastructure -eq 'VM_ABSENT_CLEANUP_PENDING')) {
+        $vmEnded = Get-GamingVmEnded $context
+    }
+    $rdpListening = if ($status.Infrastructure -eq 'QUERY_FAILED') { $null } else { $false }
+    if ($status.Infrastructure -eq 'RUNNING') {
+        try {
+            $tunnel = Get-OwnedGamingTunnel $context
+            if ($tunnel) { $rdpListening = Test-GamingTunnelListening $tunnel }
+        } catch { $rdpListening = $null }
+    }
     @{
+        vmEndedUtc = $vmEnded; rdpListening = $rdpListening
         id = $context.RunId; journal = $context.Phase; recoveredUnstarted = $recoveredUnstarted; instance = $status.Instance; zone = $status.Zone
         machine = $context.Manifest.machine; minutes = $context.Manifest.sessionMinutes
         streaming = [bool]$context.Manifest.streaming; project = $context.Manifest.project
@@ -133,6 +147,9 @@ function Invoke-DashboardOperation($request) {
             if ($request.hash -cnotmatch '^[a-f0-9]{64}$' -or $ctx.ManifestHash -ne $request.hash -or
                 $ctx.Phase -ne 'PLAN_READY' -or $ctx.Manifest.gameDisk) { throw 'The reviewed batch changed.' }
             Set-Content -LiteralPath (Join-Path $ctx.Directory 'dashboard-owned') -Value $request.hash -NoNewline
+            if ($request.generateCredentials -is [bool] -and $request.generateCredentials) {
+                Set-Content -LiteralPath (Join-Path $ctx.Directory 'dashboard-credentials-approved') -Value $request.hash -NoNewline
+            }
             & $GamingRunner -Apply -RunId $ctx.RunId -ApprovedManifestHash $request.hash *> $null
             $ctx = Get-GamingContext $ctx.RunId
             if ($ctx.Phase -eq 'WINNER') {
@@ -154,16 +171,14 @@ function Invoke-DashboardOperation($request) {
             & (Join-Path $PSScriptRoot 'Stop-GamingPC.ps1') -RunId $ctx.RunId -Confirm:$false *> $null
             return Get-DashboardStatus (Get-GamingContext $ctx.RunId)
         }
-        'credentials' {
-            if ($ctx.Phase -ne 'WINNER') { throw 'No running session.' }
-            $connect = Join-Path $PSScriptRoot 'Connect-GamingPC.ps1'
-            Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -ArgumentList "-NoProfile -NoExit -File `"$connect`" -RunId $($ctx.RunId) -ResetPasswordOnly"
-            return @{ opened = $true }
-        }
+        'prepare-credentials' { return Invoke-GamingDashboardCredentials $ctx }
+        'credentials' { return Invoke-GamingDashboardCredentials $ctx -ReadOnly }
         'rdp' {
-            . (Join-Path $PSScriptRoot 'GamingPC.Rdp.ps1')
+            if ((Get-GamingStatus $ctx).Infrastructure -ne 'RUNNING') { throw 'No running session.' }
             Start-GamingDashboardRdp $ctx
-            return @{ connected = $true }
+            $tunnel = Get-OwnedGamingTunnel $ctx
+            if (!$tunnel -or !(Test-GamingTunnelListening $tunnel)) { throw 'The owned IAP tunnel is not listening.' }
+            return @{ launched = $true }
         }
         'moonlight' {
             & (Join-Path $PSScriptRoot 'Connect-GamingPC.ps1') -RunId $ctx.RunId -Moonlight -Launch *> $null
@@ -176,7 +191,7 @@ function Invoke-DashboardOperation($request) {
 try {
         $raw = if ($RequestFile) { Get-Content -LiteralPath $RequestFile -Raw } else { [Console]::In.ReadToEnd() }
     $request = $raw | ConvertFrom-Json
-    if ($RequestFile -and $request.operation -cnotin 'apply','stop') { throw 'Invalid worker operation.' }
+    if ($RequestFile -and $request.operation -cnotin 'apply','stop','rdp') { throw 'Invalid worker operation.' }
     if ($request.operation -isnot [string]) { throw 'Invalid operation.' }
     $result = Invoke-DashboardOperation $request
     [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ ok = $true; data = $result } -Compress -Depth 8))

@@ -413,6 +413,11 @@ try {
       catch { Write-Warning 'The local IAP tunnel could not be stopped.' }
     }
     Remove-TestResources $candidate $directory
+    if ((Test-Path -LiteralPath (Join-Path $run 'windows-credential.dpapi')) -or
+        (Test-Path -LiteralPath (Join-Path $run 'windows-credential.dpapi.tmp'))) {
+      . (Join-Path $PSScriptRoot 'GamingPC.Credentials.ps1')
+      Remove-GamingDashboardCredentials $run
+    }
     "$(Get-Date -Format o) SESSION_CLEAN $zone $name" | Add-Content -LiteralPath $journal
     "Session cleanup verified for $name in $zone."
     return

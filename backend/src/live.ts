@@ -1,5 +1,5 @@
 import { active, alternate, estimatedCost, zone } from './contracts.ts'
-import type { Configuration, Snapshot } from './contracts.ts'
+import type { Configuration, CredentialState, Snapshot, WindowsCredentials } from './contracts.ts'
 import { Conflict, Session } from './session.ts'
 import type { Bridge } from './powershell.ts'
 
@@ -19,6 +19,7 @@ function timestamp(value: unknown) {
 export class LiveSession extends Session {
   readonly #bridge: Bridge
   #job: Promise<void> | undefined
+  #credentialJob: Promise<void> | undefined
   #probe: Promise<void> | undefined
   #nextProbe = 0
   #recovering: boolean
@@ -72,7 +73,7 @@ export class LiveSession extends Session {
     const configuration = structuredClone(this.state.configuration)
     if (!configuration.project) throw new Conflict('Set the Google Cloud project in Settings first.')
     this.change(s => {
-      Object.assign(s, { phase: 'planning', plan: null, instance: null, cloudZone: null, notice: null, startedAt: null, deadline: null, checks: {}, events: [] })
+      Object.assign(s, { phase: 'planning', plan: null, credentialsApproved: false, credentialState: 'unavailable', vmEndedAt: null, instance: null, cloudZone: null, notice: null, startedAt: null, deadline: null, checks: {}, events: [] })
       this.#event(s, 'Generating saved Terraform plans.', now)
     })
     return this.#schedule(async () => {
@@ -99,19 +100,21 @@ export class LiveSession extends Session {
     if (result.opened !== true) throw new Error('Unable to open the local review file.')
   }
 
-  override approve(id: string, hash: string, now: number) {
+  override approve(id: string, hash: string, now: number, generateCredentials = false) {
     const plan = this.state.plan
     if (this.#job || this.#recovering || this.state.phase !== 'review' || !plan || plan.approved || id !== plan.id || hash !== plan.hash) {
       throw new Conflict('Review the exact current saved batch before approving.')
     }
     this.change(s => {
       s.plan!.approved = true
+      s.credentialsApproved = generateCredentials
+      s.credentialState = generateCredentials ? 'pending' : 'unavailable'
       s.phase = 'deploying'
       s.notice = null
       this.#event(s, 'Approved exact saved batch. Deployment started.', now)
     })
     return this.#schedule(async () => {
-      const result = await this.#bridge({ operation: 'apply', id, hash })
+      const result = await this.#bridge({ operation: 'apply', id, hash, generateCredentials })
       this.#observe(result)
     }, () => this.#unresolved('Deployment did not return a verified result. Checking the run before allowing another attempt.'))
   }
@@ -128,14 +131,44 @@ export class LiveSession extends Session {
     }, () => this.#unresolved('Cleanup is not verified. Check local authentication and retry cleanup.'))
   }
 
-  openCredentials() {
+  #credentialAccess(id: string, now: number) {
+    const s = this.state
+    return Boolean(s.credentialsApproved && s.plan?.approved && s.plan.id === id &&
+      active(s.phase) && s.provisioning === 'RUNNING' && s.deadline !== null && s.deadline > now)
+  }
+
+  #prepareCredentials(now: number, retry = false) {
     const id = this.state.plan?.id
-    if (!id || this.#job || !active(this.state.phase) || this.state.provisioning !== 'RUNNING') throw new Conflict('No running VM is ready for local credentials.')
-    return this.#schedule(async () => {
-      const result = await this.#bridge({ operation: 'credentials', id }) as { opened: boolean }
-      if (result.opened !== true) throw new Error()
-      this.change(s => { s.notice = null; this.#event(s, 'Opened a private local Windows credentials window.') })
-    }, () => this.change(s => { s.notice = 'Could not open the local credential window.' }))
+    const status = this.state.credentialState
+    if (!id || this.#credentialJob || this.#job || !this.#checked || !this.#credentialAccess(id, now) ||
+        (status !== 'pending' && !(retry && status === 'retry')) ||
+        !['ready', 'awaiting-setup'].includes(this.state.phase)) return
+    this.change(s => { s.credentialState = 'pending' })
+    this.#credentialJob = Promise.resolve().then(async () => {
+      const reply = await this.#bridge({ operation: 'prepare-credentials', id }) as { state?: CredentialState }
+      const state = reply.state
+      if (this.#credentialAccess(id, Date.now())) {
+        this.change(s => { s.credentialState = state && ['ready', 'retry', 'blocked', 'unavailable'].includes(state) ? state : 'retry' })
+      }
+    }).catch(() => {
+      if (this.#credentialAccess(id, Date.now())) this.change(s => { s.credentialState = 'retry' })
+    }).finally(() => { this.#credentialJob = undefined })
+  }
+
+  async windowsCredentials(id: string, retry: boolean, now: number): Promise<{ state: CredentialState; credentials?: WindowsCredentials }> {
+    if (!this.#credentialAccess(id, now)) throw new Conflict('Credentials are unavailable for this session.')
+    if (retry) this.#prepareCredentials(now, true)
+    if (this.#credentialJob || this.state.credentialState === 'pending') return { state: 'pending' }
+    if (this.state.credentialState !== 'ready') return { state: this.state.credentialState ?? 'unavailable' }
+    const result = await this.#bridge({ operation: 'credentials', id }) as Partial<WindowsCredentials> & { state?: CredentialState }
+    const expiry = timestamp(result.expiry)
+    if (!this.#credentialAccess(id, Date.now())) throw new Conflict('This Windows session is no longer available.')
+    if (result.state !== 'ready' || result.instance !== this.state.instance || typeof result.password !== 'string' ||
+        !result.password || typeof result.username !== 'string' || expiry === null ||
+        expiry <= Date.now() || expiry > this.state.deadline! || !result.expiry) {
+      return { state: result.state === 'blocked' ? 'blocked' : 'retry' }
+    }
+    return { state: 'ready', credentials: { username: result.username, password: result.password, instance: result.instance!, expiry: result.expiry } }
   }
 
   override setup(): never { throw new Conflict('Complete Tailscale sign-in, Sunshine pairing and console handoff inside the VM.') }
@@ -150,12 +183,13 @@ export class LiveSession extends Session {
     this.change(s => { s.notice = null; this.#event(s, `Opening local ${method === 'rdp' ? 'IAP RDP' : 'Moonlight'} client.`, now) })
     return this.#schedule(async () => {
       const result = await this.#bridge({ operation: method, id }) as { connected: boolean }
-      if (result.connected !== true) throw new Error()
-      this.change(s => { s.connection = method; this.#event(s, 'Local connection client launched.') })
+      if (method === 'rdp' ? (result as { launched?: boolean }).launched !== true : result.connected !== true) throw new Error()
+      this.change(s => { s.connection = method; this.#event(s, method === 'rdp' ? 'Remote Desktop launched and the owned IAP tunnel is listening.' : 'Local Moonlight client launched.') })
     }, () => this.change(s => { s.connection = 'disconnected'; s.notice = 'The local connection failed. Check the VM and client prerequisites.' }))
   }
 
   override tick(now: number) {
+    this.#prepareCredentials(now)
     if (this.#probe || now < this.#nextProbe) return
     this.#nextProbe = now + 12_000
     const id = this.state.plan?.approved && this.state.phase !== 'clean' ? this.state.plan.id : null
@@ -192,6 +226,7 @@ export class LiveSession extends Session {
         !/^gcp-cloud-gaming-f[a-f0-9]{8}-[12]$/.test(instance)) throw new Error()
     const guest = guestPhases.has(String(v.guest)) ? String(v.guest) : 'not-reported'
     const provisioning = infrastructureStates.has(String(v.infrastructure)) ? String(v.infrastructure) : 'QUERY_FAILED'
+    const vmEnded = timestamp(v.vmEndedUtc)
     const observedChecks: Record<string, boolean> = {}
     for (const name of ['L4','Driver','WDDM','VwsLicensed','Epic','Runtimes','RdpPolicies','AudioServices','SunshineService','StreamFirewall','ConsoleSession','ConsoleAudioEndpoint']) {
       const flag = (v.checks as Record<string, unknown> | undefined)?.[name]
@@ -206,6 +241,9 @@ export class LiveSession extends Session {
       s.guest = guest
       s.provisioning = provisioning
       s.checks = observedChecks
+      if (vmEnded !== null) s.vmEndedAt = vmEnded
+      if (v.rdpListening === true && provisioning === 'RUNNING') s.connection = 'rdp'
+      else if (v.rdpListening === false && s.connection === 'rdp') s.connection = 'disconnected'
       if (!s.plan?.approved || s.plan.id !== id) {
         if ((v.machine !== 'g2-standard-4' && v.machine !== 'g2-standard-8') || !Number.isInteger(v.minutes) || Number(v.minutes) < 15 || Number(v.minutes) > 480 ||
           typeof v.project !== 'string' || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(v.project)) throw new Error()
@@ -220,10 +258,12 @@ export class LiveSession extends Session {
         const at = Date.now()
         const outcome = s.startedAt === null ? 'deployment failed' : 'completed'
         if (!s.history.some(entry => entry.id === id)) {
-          const elapsed = s.startedAt === null ? 0 : (Math.min(at, s.deadline ?? at) - s.startedAt) / 60_000
-          s.history = [{ id, configuration: s.configuration, region: s.region, startedAt: s.startedAt, endedAt: at, cost: estimatedCost(s.configuration, s.region, elapsed), outcome, cleanup: 'verified', mode: 'live' } as const, ...s.history].slice(0, 100)
+          const vmEnd = s.vmEndedAt ?? null
+          const cost = s.startedAt === null ? (v.recoveredUnstarted === true ? 0 : null) :
+            vmEnd !== null && vmEnd >= s.startedAt ? estimatedCost(s.configuration, s.region, (vmEnd - s.startedAt) / 60_000) : null
+          s.history = [{ id, configuration: s.configuration, region: s.region, startedAt: s.startedAt, endedAt: at, vmEndedAt: vmEnd, cost, outcome, cleanup: 'verified', mode: 'live' } as const, ...s.history].slice(0, 100)
         }
-        s.phase = 'clean'; s.connection = 'disconnected'; s.notice = null
+        s.phase = 'clean'; s.connection = 'disconnected'; s.notice = null; s.credentialState = 'unavailable'
       } else if (v.journal === 'START') {
         s.phase = this.#job || v.locked ? 'deploying' : 'cleanup-failed'
         if (!this.#job && !v.locked) s.notice = 'An interrupted deployment requires verified cleanup.'

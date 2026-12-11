@@ -4,7 +4,7 @@ The app uses React and TypeScript with Vite, Chakra UI, Framer Motion and React 
 
 ## API and trust boundary
 
-The single-user API accepts only the exact loopback host. It rejects foreign origins and cross-site browser requests. Same-origin bootstrap requires a custom header and issues a process-scoped, random HttpOnly SameSite cookie plus a CSRF token. Mutations require the cookie, exact origin and matching CSRF header. The server does not enable CORS, accept commands, or expose the repository as static content. This boundary is for the local browser. A program already running as the same OS user can access the local simulator. No account passwords or cloud credentials are used.
+The single-user API accepts only the exact loopback host. It rejects foreign origins and cross-site browser requests. Same-origin bootstrap requires a custom header and issues a process-scoped, random HttpOnly SameSite cookie plus a CSRF token. Mutations require the cookie, exact origin and matching CSRF header. The server does not enable CORS, accept commands, or expose the repository as static content. This boundary is for the local browser. A program already running as the same OS user can access the local simulator. Google Cloud account credentials stay in the SDK. The Windows guest password is available only through the protected credential route for the approved run and remains in modal memory while displayed.
 
 | Operation | Contract |
 | --- | --- |
@@ -14,6 +14,7 @@ The single-user API accepts only the exact loopback host. It rejects foreign ori
 | `PUT /api/configuration` | Validate the next configuration and invalidate pending approval if changed |
 | `POST /api/plan` | Generate a simulated plan for the requested configuration revision |
 | `POST /api/approve` | Require the current plan ID and its exact SHA-256 |
+| `POST /api/connect/credentials` | Read the approved Windows credential or retry a safe preparation failure. Requires the run ID, authentication, exact origin and CSRF. |
 | `POST /api/connect/rdp`, `/api/connect/moonlight` | Simulate fixed, readiness-gated connection operations |
 | `POST /api/streaming/setup` | Simulate interactive setup completion |
 | `POST /api/stop` | Simulate teardown or retry verification |

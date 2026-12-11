@@ -15,9 +15,9 @@ export function timeLeft(deadline: number | null, now: number) {
   const seconds = deadline === null ? 0 : Math.max(0, Math.ceil((deadline - now) / 1000))
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(n => String(n).padStart(2,'0')).join(':')
 }
-type Props = { s: Snapshot; disabled: boolean; connect: (path: string) => void; stop: () => void }
+type Props = { s: Snapshot; disabled: boolean; connect: (path: string) => void; viewCredentials: () => void; stop: () => void }
 
-export function CurrentSession({ s, disabled, connect, stop }: Props) {
+export function CurrentSession({ s, disabled, connect, viewCredentials, stop }: Props) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500)
@@ -27,8 +27,8 @@ export function CurrentSession({ s, disabled, connect, stop }: Props) {
   const running = active(s.phase) && (!live || s.provisioning === 'RUNNING')
   const pending = ['planning', 'deploying', 'fallback-cleanup', 'installing', 'cleaning'].includes(s.phase)
   const guestReady = ['ready', 'awaiting-setup'].includes(s.phase)
-  const remaining = s.deadline !== null && s.phase !== 'clean'
-  const accrued = s.startedAt === null ? 0 : estimatedCost(s.configuration, s.region, (Math.min(now, s.deadline ?? now) - s.startedAt) / 60000)
+  const remaining = s.deadline !== null && s.phase !== 'clean' && s.provisioning !== 'VM_ABSENT_CLEANUP_PENDING'
+  const accrued = s.startedAt === null ? 0 : estimatedCost(s.configuration, s.region, (Math.min(now, s.vmEndedAt ?? now, s.deadline ?? now) - s.startedAt) / 60000)
   return <section className="panel session">
     <div className="section-title"><h2>Current session</h2><p className={s.phase === 'cleanup-failed' ? 'danger' : 'session-phase'} aria-live="polite"><FiRadio/> {phaseLabels[s.phase]}</p></div>
     {pending && <div className="progress" aria-label={phaseLabels[s.phase]} role="progressbar"><span/></div>}
@@ -44,10 +44,10 @@ export function CurrentSession({ s, disabled, connect, stop }: Props) {
           return <li key={item}><FiCheckCircle className={ready ? 'positive' : 'muted'}/> {item}<span>{ready === true ? 'Passed' : ready === false ? 'Not ready' : 'Pending'}</span></li>
         })}
       </ul>
-      <p className="muted">Connection: {s.connection === 'disconnected' ? 'Disconnected' : s.connection === 'rdp' ? (live ? 'IAP RDP launched' : 'Simulated IAP RDP') : (live ? 'Moonlight launched' : 'Simulated Moonlight')}</p>
+      <p className="muted">Connection: {s.connection === 'disconnected' ? 'Disconnected' : s.connection === 'rdp' ? (live ? 'IAP tunnel listening' : 'Simulated IAP RDP') : (live ? 'Moonlight launched' : 'Simulated Moonlight')}</p>
       <div className="button-row">
         <Button className="secondary" disabled={disabled} onClick={() => connect('connect/rdp')}><FiMonitor/> Connect RDP</Button>
-        {live && <Button className="secondary" disabled={disabled} onClick={() => connect('connect/credentials')}>Open Windows credentials</Button>}
+        {live && s.credentialsApproved && <Button className="secondary" disabled={disabled || !s.deadline || now >= s.deadline} onClick={viewCredentials}>View Windows Credentials</Button>}
         {s.phase === 'awaiting-setup' && !live && <Button className="secondary" disabled={disabled} onClick={() => connect('streaming/setup')}>Simulate streaming setup</Button>}
         {s.configuration.streaming && (s.phase === 'ready' || (live && s.guest === 'awaiting-stream-test' && s.checks?.ConsoleSession && s.checks.StreamFirewall)) && <Button className="secondary" disabled={disabled} onClick={() => connect('connect/moonlight')}>Connect Moonlight</Button>}
       </div>

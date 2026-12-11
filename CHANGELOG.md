@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.6 offline credentials and session accounting
+
+- Added approval-bound password generation, an encrypted Windows DPAPI vault and a dashboard credential modal. Added verified IAP launch acknowledgement and stopped new live runtime estimates at cloud VM deletion. [Offline validation](docs/phase-7.6-result.md)
+
 ## Phase 7.5 live result
 
 - Verified the Singapore dashboard deployment, Windows readiness, IAP RDP login and complete teardown. Fixed receipt collection that blocked credentials while the cleanup monitor was live. [Results and open checks](docs/phase-7.5-result.md)

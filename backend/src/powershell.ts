@@ -10,9 +10,10 @@ export type BridgeRequest =
   | { operation: 'preflight'; project: string }
   | { operation: 'discover' }
   | { operation: 'plan'; configuration: Configuration }
-  | { operation: 'apply' | 'review'; id: string; hash: string }
+  | { operation: 'apply'; id: string; hash: string; generateCredentials?: boolean }
+  | { operation: 'review'; id: string; hash: string }
   | { operation: 'stop'; id: string; hash?: string }
-  | { operation: 'inspect' | 'rdp' | 'moonlight' | 'credentials'; id: string }
+  | { operation: 'inspect' | 'rdp' | 'moonlight' | 'credentials' | 'prepare-credentials'; id: string }
 
 export type Bridge = (request: BridgeRequest) => Promise<unknown>
 
@@ -95,7 +96,7 @@ function workerAlive(job: string) {
 
 
 export const invokePowerShell: Bridge = async request => {
-  if (request.operation === 'apply' || request.operation === 'stop') return runWorker(request)
+  if (request.operation === 'apply' || request.operation === 'stop' || request.operation === 'rdp') return runWorker(request)
   const result = await runAttached(script, [], JSON.stringify(request))
   return envelope(result.stdout, result.code)
 }

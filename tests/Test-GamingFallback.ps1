@@ -97,7 +97,7 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
   $batch = Join-Path $scratch 'sessions\1234abcd'
   New-Item -ItemType Directory -Path $batch -Force | Out-Null
   $null = New-Item -ItemType Directory -Path "$scratch/powershell"
-  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1'),(Join-Path (Split-Path -Parent $source) 'GamingPC.Runtime.ps1') -Destination "$scratch/powershell"
+  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1'),(Join-Path (Split-Path -Parent $source) 'GamingPC.Runtime.ps1'),(Join-Path (Split-Path -Parent $source) 'GamingPC.Credentials.ps1') -Destination "$scratch/powershell"
   $candidateCount = if ($retained) { 1 } else { $zones.Count }
   $candidates=for($i=0;$i -lt $candidateCount;$i++){
     $dir=Join-Path $batch $zones[$i]
@@ -170,8 +170,11 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
     }
   }
   if ($scenario -in 'CapacityThenSuccess','RetainedSuccess') {
+    $credentialRecord = Join-Path $batch 'windows-credential.dpapi'
+    Set-Content -LiteralPath $credentialRecord 'fixture only'
     & (Join-Path $scratch 'powershell/Invoke-StandardT4Fallback.ps1') -MonitorWinner -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
     if ((Get-Content -LiteralPath (Join-Path $batch 'execution.log') -Tail 1) -notmatch 'SESSION_CLEAN') { throw 'Simulated winner teardown failed.' }
+    if (Test-Path -LiteralPath $credentialRecord) { throw 'Independent verified teardown left the credential record.' }
   }
   "Passed simulated scenario: $scenario"
   # Test fixtures are deliberately left in the OS temporary folder for repeatable diagnosis.

@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button } from '@chakra-ui/react'
 import { motion, MotionConfig } from 'framer-motion'
 import { FiActivity, FiArrowUpRight, FiClock, FiGrid, FiMonitor, FiSettings, FiShield, FiZap } from 'react-icons/fi'
-import { alternate, estimatedCost, estimatedEgress, scenarios } from '../../backend/src/contracts'
+import { active, alternate, estimatedCost, estimatedEgress, scenarios } from '../../backend/src/contracts'
 import type { Configuration, Scenario } from '../../backend/src/contracts'
 import { Duration, Estimate, MachineConfig, usd } from './components/Configuration'
+import { WindowsCredentials } from './components/WindowsCredentials'
 import { CurrentSession } from './components/Session'
 import { Modal } from './components/Modal'
 import { json } from './services/api'
@@ -19,7 +20,7 @@ const labels: Record<Scenario, string> = {
 }
 
 export function App() {
-  const { snapshot: s, error, online, busy, liveEnabled, act } = useSession()
+  const { snapshot: s, error, online, busy, liveEnabled, act, loadCredentials } = useSession()
   const [page, setPage] = useState<typeof nav[number][0]>('Overview')
   const [review, setReview] = useState(true)
   const [confirmStop, setConfirmStop] = useState(false)
@@ -27,6 +28,8 @@ export function App() {
   const live = s?.mode === 'live'
   const [modeTarget, setModeTarget] = useState<'simulation' | 'live'>()
   const [preflight, setPreflight] = useState('')
+  const [credentialRun, setCredentialRun] = useState<string>()
+  const load = useCallback((retry: boolean, signal: AbortSignal) => loadCredentials(credentialRun ?? '', retry, signal), [credentialRun, loadCredentials])
   const disabled = !online || busy
   const canEdit = s && ['idle', 'review', 'clean'].includes(s.phase)
   const plan = s?.phase === 'review' ? s.plan : null
@@ -77,7 +80,7 @@ export function App() {
               </section>
             </div>
             <div className="stack">
-              <CurrentSession s={s} disabled={disabled} connect={path => { void act(path) }} stop={() => setConfirmStop(true)}/>
+              <CurrentSession s={s} disabled={disabled} connect={path => { void act(path) }} viewCredentials={() => setCredentialRun(s.plan?.id)} stop={() => setConfirmStop(true)}/>
               <Estimate config={s.configuration}/>
               {plan && <Button className="secondary" onClick={() => setReview(true)}>View pending plan</Button>}
             </div>
@@ -89,8 +92,8 @@ export function App() {
               <th>Run / machine</th><th>Region</th><th>Duration</th><th>Est. cost</th><th>Outcome</th><th>Cleanup</th>
             </tr></thead><tbody>{s.history.map(entry => <tr key={entry.id}>
               <td><strong>{entry.id}</strong><br/>{entry.configuration.machine}</td><td>{entry.region}</td>
-              <td>{entry.startedAt === null ? '—' : `${Math.min(entry.configuration.minutes, Math.ceil((entry.endedAt - entry.startedAt) / 60_000))} min`}<br/><small>{entry.configuration.minutes} min configured</small></td>
-              <td>{usd(entry.cost)}</td><td>{entry.outcome}</td><td className="positive">Verified</td>
+              <td>{entry.startedAt === null || (entry.mode === 'live' && !entry.vmEndedAt) ? '—' : `${Math.max(0, Math.ceil(((entry.vmEndedAt ?? entry.endedAt) - entry.startedAt) / 60_000))} min`}<br/><small>{entry.configuration.minutes} min configured</small></td>
+              <td>{entry.cost === null ? 'Unavailable' : usd(entry.cost)}</td><td>{entry.outcome}</td><td className="positive">Verified</td>
             </tr>)}</tbody></table></div> : <p className="muted">Completed sessions will appear here after verified cleanup.</p>}
           </section>}
 
@@ -128,17 +131,21 @@ export function App() {
         </div>
       </main>
 
+      {live && online && s?.plan?.id === credentialRun && s?.credentialsApproved && s.deadline && active(s.phase) &&
+        <WindowsCredentials load={load} deadline={s.deadline} status={s.credentialState} disabled={disabled}
+          close={() => setCredentialRun(undefined)} connect={() => { void act('connect/rdp') }}/>}
       {s && plan && review && <Modal title={live ? 'Review live deployment' : 'Review simulated deployment'} close={() => setReview(false)}>
         <p className="muted">{s.configuration.minutes} minutes · {s.configuration.streaming ? 'RDP + Moonlight' : 'RDP Only'}</p>
         <div className="plan-prices">{[s.configuration.region, alternate(s.configuration.region)].map(region => <div key={region}>{region}<strong>{usd(estimatedCost(s.configuration, region))}</strong></div>)}</div>
         <p className="muted">Infrastructure estimates for the full session. Only one region can win.</p>
         <p className="muted">Potential egress {usd(estimatedEgress(s.configuration).usd)} at {estimatedEgress(s.configuration).mbps} Mbps for the full session. Taxes and credits excluded.</p>
+        {live && <p className="muted">Approval includes one automatic Windows password generation for this VM. The dashboard stores it encrypted for this session only.</p>}
         {live && <Button className="secondary" disabled={disabled} onClick={() => { void act('review', { id: plan.id, hash: plan.hash }) }}>Open full plan in Notepad</Button>}
         <pre>{plan.text}</pre><p className="plan-hash"><strong>{live ? 'Manifest SHA-256' : 'SHA-256'}</strong> {plan.hash}</p>
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="dialog-actions"><Button className="secondary" onClick={() => setReview(false)}>Back</Button>
           <Button className="primary" disabled={disabled} onClick={async () => {
-            if (await act('approve', { id: plan.id, hash: plan.hash })) setReview(false)
+            if (await act('approve', { id: plan.id, hash: plan.hash, ...(live ? { generateCredentials: true } : {}) })) setReview(false)
           }}>{live ? 'Approve exact live plans' : 'Approve simulated deployment'}</Button></div>
       </Modal>}
       {modeTarget && <Modal title={modeTarget === 'live' ? 'Enable live mode?' : 'Return to simulation?'} close={() => setModeTarget(undefined)}>

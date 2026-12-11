@@ -239,3 +239,17 @@ $audioStatus = Get-GamingStatus $context
 Assert-Equal $audioStatus.GuestPhase 'ready' 'Controller must report guest readiness after audio passes'
 Assert-Equal $audioStatus.Checks.AudioServices $true 'Controller must expose successful audio check'
 'PASS: bounded retries, readiness, live-status failure handling fixtures, telemetry validation, and costs.'
+
+function gcloud.cmd {
+    $global:LASTEXITCODE = 0
+    @(
+      @{ operationType='delete'; status='DONE'; endTime='2026-12-11T14:47:28Z'; targetLink='https://www.googleapis.com/compute/v1/projects/mock-project/zones/asia-southeast1-c/instances/gcp-cloud-gaming-f1234abcd-1' }
+      @{ operationType='delete'; status='DONE'; endTime='2026-12-11T14:48:00Z'; targetLink='https://www.googleapis.com/compute/v1/projects/mock-project/zones/asia-east1-b/instances/gcp-cloud-gaming-f1234abcd-1' }
+      @{ operationType='delete'; status='PENDING'; endTime='2026-12-11T14:49:00Z'; targetLink='https://www.googleapis.com/compute/v1/projects/mock-project/zones/asia-southeast1-c/instances/gcp-cloud-gaming-f1234abcd-1' }
+    ) | ConvertTo-Json -Depth 5
+}
+$endedContext = @{ Manifest = @{ project = 'mock-project' }; Candidate = @{ name = 'gcp-cloud-gaming-f1234abcd-1'; zone = 'asia-southeast1-c' } }
+if (([DateTimeOffset](Get-GamingVmEnded $endedContext)) -ne [DateTimeOffset]::Parse('2026-12-11T14:47:28Z')) {
+    throw 'VM end lookup did not isolate the exact candidate and successful delete operation.'
+}
+'PASS: observed VM deletion excludes unrelated and pending operations.'
