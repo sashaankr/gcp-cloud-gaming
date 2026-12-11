@@ -14,12 +14,23 @@ try {
     $owner | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $JobDirectory 'owner.tmp')
     Move-Item -LiteralPath (Join-Path $JobDirectory 'owner.tmp') -Destination (Join-Path $JobDirectory 'owner.json')
     $bridge = Join-Path $PSScriptRoot 'Invoke-GamingDashboard.ps1'
-    $output = @(& (Join-Path $PSHOME 'pwsh.exe') -NoProfile -NonInteractive -File $bridge -RequestFile $requestPath 2>&1)
-    $receipt.exitCode = $LASTEXITCODE
-    if ($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) {
-        $receipt.stderr = 'present (redacted)'
+    # Wait for the bridge itself. A descendant may inherit a pipe handle and keep a native pipeline open.
+    $stdoutPath = Join-Path $JobDirectory 'bridge-stdout.tmp'
+    $stderrPath = Join-Path $JobDirectory 'bridge-stderr.tmp'
+    try {
+        $process = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -WindowStyle Hidden -PassThru `
+            -ArgumentList "-NoProfile -NonInteractive -File `"$bridge`" -RequestFile `"$requestPath`"" `
+            -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
+        $handle = $process.Handle
+        $process.WaitForExit()
+        $receipt.exitCode = $process.ExitCode
+        if ((Get-Item -LiteralPath $stderrPath).Length) { $receipt.stderr = 'present (redacted)' }
+        $stdout = if ((Get-Item -LiteralPath $stdoutPath).Length -le 65536) {
+            Get-Content -LiteralPath $stdoutPath -Raw
+        } else { '[oversized response redacted]' }
+    } finally {
+        Remove-Item -LiteralPath $stdoutPath,$stderrPath -Force -ErrorAction SilentlyContinue
     }
-    $stdout = ($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join "`n"
     if ($stdout) {
         $receipt.stdout = 'invalid JSON (redacted)'
         if ($stdout.Length -le 65536) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.5 live result
+
+- Verified the Singapore dashboard deployment, Windows readiness, IAP RDP login and complete teardown. Fixed receipt collection that blocked credentials while the cleanup monitor was live. [Results and open checks](docs/phase-7.5-result.md)
+
 ## Phase 7.5 worker recovery
 
 - Replaced the Windows detached-pipe launch with a PowerShell worker that survives backend exit, holds a per-run lease and produces sanitized exit receipts. Verified launch, restart, error handling and duplicate rejection with real Windows child processes and mocked infrastructure. Closed the initial batch through verified unstarted recovery and preserved the launch evidence.

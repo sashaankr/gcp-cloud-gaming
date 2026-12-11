@@ -8,7 +8,11 @@ import { fileURLToPath } from 'node:url'
 
 const fixture = `param([string]$RequestFile)
 $r=Get-Content -LiteralPath $RequestFile -Raw | ConvertFrom-Json
-if ($r.probe -eq 'slow') { Start-Sleep -Seconds 4 }
+if ($r.probe -eq 'slow') {
+  Start-Sleep -Seconds 4
+  $mock = Start-Process -FilePath (Join-Path $PSHOME 'pwsh.exe') -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile -Command "Start-Sleep -Seconds 20"' -RedirectStandardOutput "$RequestFile.monitor.log" -RedirectStandardError "$RequestFile.monitor.err"
+  Set-Content -LiteralPath "$RequestFile.monitor.pid" -Value $mock.Id
+}
 if ($r.probe -eq 'stderr') { [Console]::Error.WriteLine('example private diagnostic'); exit 23 }
 if ($r.probe -eq 'empty') { exit 0 }
 if ($r.probe -eq 'malformed') { [Console]::WriteLine('example private diagnostic'); exit 0 }
@@ -68,6 +72,9 @@ test('Windows native workers preserve results across controller exit and redact 
     const recovered = await awaitPath(join(slow, 'receipt.json'))
     assert.equal(recovered.exitCode, 0)
     assert.equal(recovered.result.data.operation, 'apply')
+    const monitorPid = Number(readFileSync(join(slow, 'request.json.monitor.pid'), 'utf8'))
+    assert.doesNotThrow(() => process.kill(monitorPid, 0))
+    process.kill(monitorPid)
     for (const [probe, code, stdout, stderr] of [
       ['success', 0, 'success envelope', 'empty'],
       ['stderr', 23, 'empty', 'present (redacted)'],

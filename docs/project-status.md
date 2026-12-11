@@ -1,6 +1,6 @@
 # Project status
 
-**Phase 7.4 is complete. Phase 7.5 is pending separate approval for the first end-to-end live deployment through the React dashboard.** No live dashboard deployment has been performed. The Phase 7.4 implementation is on GitHub at commit `5841102`. This documentation milestone did not create cloud resources.
+**Phase 7.5 live run completed and teardown was verified. Some acceptance checks remain open.** The React dashboard provisioned Singapore, reached Ready and supported Windows login through IAP RDP. [Live results and remaining checks](phase-7.5-result.md)
 
 ## Implemented and verified offline
 
@@ -16,7 +16,4 @@
 
 ## Next checkpoint
 
-Phase 7.5 preparation reached saved-plan review through the dashboard API. Both candidate binaries and the manifest were independently checked. The first approval for batch d19042bb failed at Windows process launch before either Terraform plan could execute. Independent cloud inventory and state checks were empty. Recover Unstarted closed the batch under the runner lock and recorded failed deployment, verified cleanup and zero estimated cost. The replacement batch still requires separate approval. Build, Edge lifecycle, 14 backend tests and mocked fallback/monitor regressions passed. The preflight also fixed an ACL initialization error by validating existing private access rules and updating only the Windows DACL if needed. The first live dashboard run should verify deadline telemetry, independent monitoring, interactive credentials and tunnel ownership, browser and backend recovery, and complete teardown. [First live test proposal](live-review.md)
-
-
-The Windows native worker fix passed the production build, the Edge lifecycle test, 15 backend tests including real Windows launch and parent-termination probes, PowerShell regressions and validation of both Terraform modules. The corrected worker also completed the authorized unstarted recovery through the dashboard. Live VM provisioning and end-to-end RDP remain unverified.
+Phase 7.5 demonstrated dashboard deployment, backend restart recovery, RDP login and dashboard-driven cleanup. The replacement worker fix passed the Windows process regression and all 15 backend tests. Any future deployment requires separate approval. The [Phase 7.5 results](phase-7.5-result.md) track the outstanding connection acknowledgement and estimated runtime accounting issues, as well as live checks that still need coverage.
