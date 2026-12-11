@@ -70,7 +70,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+. (Join-Path $PSScriptRoot 'GamingPC.Runtime.ps1')
 . (Join-Path $PSScriptRoot 'GamingPC.Disk.ps1')
+Assert-GamingRuntimeMigrated
+Initialize-GamingRuntime | Out-Null
 $profiles = @{
   T4 = @{
     Zones = @('asia-southeast1-b', 'asia-southeast1-c', 'asia-southeast2-a', 'asia-southeast2-b')
@@ -108,7 +111,7 @@ function Set-FallbackProfile {
 }
 
 Set-FallbackProfile
-$root = Join-Path (Split-Path -Parent $PSScriptRoot) '.terraform-fallback'
+$root = Join-Path (Get-GamingRuntimeRoot) 'sessions'
 $config = @('main.tf', 'providers.tf', 'versions.tf', 'variables.tf', 'outputs.tf', '.terraform.lock.hcl')
 $capacityErrors = @('ZONE_RESOURCE_POOL_EXHAUSTED', 'ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS',
   'REGION_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS', 'POOL_CAPACITY_INSUFFICIENT')
@@ -251,6 +254,7 @@ function Enter-FallbackLock {
 }
 
 $priorToken = $env:GOOGLE_OAUTH_ACCESS_TOKEN
+$priorCache = $env:TF_PLUGIN_CACHE_DIR
 $lock = $null
 try {
   if ($env:TF_DATA_DIR -or (Get-ChildItem Env:TF_CLI_ARGS* -ErrorAction SilentlyContinue)) {
@@ -261,6 +265,9 @@ try {
   $env:GOOGLE_OAUTH_ACCESS_TOKEN = $token
   New-Item -ItemType Directory -Path $root -Force | Out-Null
   $lock = Enter-FallbackLock
+  $cache = Join-Path (Get-GamingRuntimeRoot) 'terraform-cache'
+  New-Item -ItemType Directory -Path $cache -Force | Out-Null
+  $env:TF_PLUGIN_CACHE_DIR = $cache
 
   if (-not $Apply -and -not $MonitorWinner -and -not $StopWinner) { $RunId = [guid]::NewGuid().ToString('N').Substring(0, 8) }
   $run = Join-Path $root $RunId
@@ -452,5 +459,6 @@ try {
   'All approved zones returned capacity errors. Cleanup verified for every attempt.'
 } finally {
   if ($lock) { $lock.Dispose() }
+  $env:TF_PLUGIN_CACHE_DIR = $priorCache
   $env:GOOGLE_OAUTH_ACCESS_TOKEN = $priorToken
 }

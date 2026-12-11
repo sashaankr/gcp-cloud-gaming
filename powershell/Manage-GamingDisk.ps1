@@ -8,12 +8,15 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ApprovedPlanHash
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GamingPC.Runtime.ps1')
 . (Join-Path $PSScriptRoot 'GamingPC.Disk.ps1')
+Assert-GamingRuntimeMigrated
+Initialize-GamingRuntime | Out-Null
 if (($Action -in 'Delete','Recover') -ne [bool]$DiskId) { throw 'Delete and Recover require the exact numeric disk ID. Create takes no ID.' }
 if ($Action -eq 'Recover' -and $ApprovedPlanHash) { throw 'Recovery is an import and cannot use an apply plan.' }
 if ($env:TF_DATA_DIR -or (Get-ChildItem Env:TF_CLI_ARGS* -ErrorAction SilentlyContinue)) { throw 'Clear Terraform CLI overrides.' }
-$root = Join-Path (Split-Path -Parent $PSScriptRoot) ".terraform-game-disks/$Project/$Name"
-$sessionRoot = Join-Path (Split-Path -Parent $PSScriptRoot) '.terraform-fallback'
+$root = Join-Path (Get-GamingRuntimeRoot) "game-disks/$Project/$Name"
+$sessionRoot = Join-Path (Get-GamingRuntimeRoot) 'sessions'
 $plan = Join-Path $root 'reviewed.tfplan'
 $operation = $Action.ToLowerInvariant()
 $variables = "-var=project_id=$Project", "-var=name=$Name"

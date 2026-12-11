@@ -93,10 +93,11 @@ function gcloud.cmd {
 foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','RetainedSuccess','RetainedCapacity','RetainedBusy','RetainedUnsafePlan','RetainedInterrupted') {
   $retained = $scenario -like 'Retained*'
   $scratch=Join-Path ([IO.Path]::GetTempPath()) ('cloud-gaming-fallback-mock-' + [guid]::NewGuid().ToString('N'))
-  $batch = Join-Path $scratch '.terraform-fallback\1234abcd'
+  $env:CLOUD_GAMING_RUNTIME_ROOT = $scratch
+  $batch = Join-Path $scratch 'sessions\1234abcd'
   New-Item -ItemType Directory -Path $batch -Force | Out-Null
   $null = New-Item -ItemType Directory -Path "$scratch/powershell"
-  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1') -Destination "$scratch/powershell"
+  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1'),(Join-Path (Split-Path -Parent $source) 'GamingPC.Runtime.ps1') -Destination "$scratch/powershell"
   $candidateCount = if ($retained) { 1 } else { $zones.Count }
   $candidates=for($i=0;$i -lt $candidateCount;$i++){
     $dir=Join-Path $batch $zones[$i]

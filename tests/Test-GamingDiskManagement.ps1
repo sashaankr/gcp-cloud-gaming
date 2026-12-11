@@ -4,13 +4,14 @@ $repo = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("gaming-disk-wrapper-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $scratch
 $null = New-Item -ItemType Directory -Path "$scratch/powershell","$scratch/terraform"
-Copy-Item -LiteralPath (Join-Path $repo 'powershell/Manage-GamingDisk.ps1'),(Join-Path $repo 'powershell/GamingPC.Disk.ps1') -Destination "$scratch/powershell"
+$env:CLOUD_GAMING_RUNTIME_ROOT = $scratch
+Copy-Item -LiteralPath (Join-Path $repo 'powershell/GamingPC.Runtime.ps1'),(Join-Path $repo 'powershell/Manage-GamingDisk.ps1'),(Join-Path $repo 'powershell/GamingPC.Disk.ps1') -Destination "$scratch/powershell"
 Copy-Item -LiteralPath (Join-Path $repo 'terraform/game-disk') -Destination "$scratch/terraform" -Recurse
 $scriptPath = Join-Path $scratch 'powershell/Manage-GamingDisk.ps1'
 $project = 'mock-project'
 $name = 'gcp-cloud-gaming-library-fixture'
 $source = "projects/$project/zones/asia-southeast1-c/disks/$name"
-$stateRoot = Join-Path $scratch ".terraform-game-disks/$project/$name"
+$stateRoot = Join-Path $scratch "game-disks/$project/$name"
 $plan = Join-Path $stateRoot 'reviewed.tfplan'
 $state = Join-Path $stateRoot 'terraform.tfstate'
 $global:diskMgmt_cloudId = '111111'

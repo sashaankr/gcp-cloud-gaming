@@ -13,11 +13,13 @@ Use an existing billing-enabled project with `compute.googleapis.com` and `iap.g
 ```powershell
 gcloud auth login
 gcloud auth application-default login
-if (!(Test-Path terraform/terraform.tfvars)) { Copy-Item terraform/terraform.tfvars.example terraform/terraform.tfvars }
+$ManualTerraform = & .\powershell\New-GamingManualTerraformWorkspace.ps1
+$PrivateVars = Join-Path $ManualTerraform 'terraform.tfvars'
+if (!(Test-Path $PrivateVars)) { Copy-Item (Join-Path $ManualTerraform 'terraform.tfvars.example') $PrivateVars }
 # Edit terraform.tfvars with the intended project, zone and optional IAP principal.
-terraform -chdir=terraform init
-terraform -chdir=terraform fmt -check
-terraform -chdir=terraform validate
+terraform "-chdir=$ManualTerraform" init
+terraform "-chdir=$ManualTerraform" fmt -check
+terraform "-chdir=$ManualTerraform" validate
 ```
 
 Confirm the project's quota and the zone's offering before generating a plan. Google lists the T4 in Mumbai zones `asia-south1-a` and `asia-south1-b`. A listed accelerator and unused quota do not guarantee live capacity.
@@ -30,8 +32,8 @@ gcloud compute accelerator-types describe nvidia-tesla-t4-vws --project=$Project
   Where-Object metric -in 'NVIDIA_T4_VWS_GPUS','NVIDIA_T4_GPUS','IN_USE_ADDRESSES','CPUS'
 (gcloud compute project-info describe --project=$Project --format=json | ConvertFrom-Json).quotas |
   Where-Object metric -eq 'GPUS_ALL_REGIONS'
-terraform -chdir=terraform plan -input=false -out=tfplan
-terraform -chdir=terraform show -no-color tfplan
+terraform "-chdir=$ManualTerraform" plan -input=false -out=tfplan
+terraform "-chdir=$ManualTerraform" show -no-color tfplan
 ```
 
 Use the region containing your selected zone in the quota check. Deployment needs permissions to create the network, subnet, firewall, and VM. Setting `iap_member` also requires permission to update IAP tunnel IAM on the instance. The connecting principal needs Compute Engine instance read permissions for gcloud and permission to set instance metadata if it runs the Windows password reset. Keep `terraform.tfvars`, plan files, state and credentials off GitHub. Keep local state available until teardown is verified.
@@ -45,7 +47,7 @@ Confirm regional rates and credit eligibility for the **Virtual Workstation** SK
 Run the next command only after the user has reviewed the plan and estimate and explicitly approved deployment. Regenerate and review the plan if you change inputs.
 
 ```powershell
-terraform -chdir=terraform apply tfplan
+terraform "-chdir=$ManualTerraform" apply tfplan
 ```
 
 ## Connect and test
@@ -53,9 +55,9 @@ terraform -chdir=terraform apply tfplan
 After the Windows guest has initialized, generate credentials in a private terminal and store them in a password manager. The reset command displays the password.
 
 ```powershell
-$Project = terraform -chdir=terraform output -raw project_id
-$Zone = terraform -chdir=terraform output -raw zone
-$Vm = terraform -chdir=terraform output -raw instance_name
+$Project = terraform "-chdir=$ManualTerraform" output -raw project_id
+$Zone = terraform "-chdir=$ManualTerraform" output -raw zone
+$Vm = terraform "-chdir=$ManualTerraform" output -raw instance_name
 gcloud compute reset-windows-password $Vm --project=$Project --zone=$Zone --user=gamingadmin
 gcloud compute start-iap-tunnel $Vm 3389 --project=$Project --zone=$Zone --local-host-port=127.0.0.1:13389
 ```
@@ -69,10 +71,10 @@ Try Epic Games Launcher and Universe Sandbox once Direct3D is working. Launcher 
 Export any game saves you want to keep. Closing RDP leaves the VM running. Stopping the VM leaves its disk allocated. Review and apply a destroy plan from the same checkout and state when finished.
 
 ```powershell
-terraform -chdir=terraform plan -destroy -input=false -out=destroy.tfplan
-terraform -chdir=terraform show -no-color destroy.tfplan
-terraform -chdir=terraform apply destroy.tfplan
-terraform -chdir=terraform state list
+terraform "-chdir=$ManualTerraform" plan -destroy -input=false -out=destroy.tfplan
+terraform "-chdir=$ManualTerraform" show -no-color destroy.tfplan
+terraform "-chdir=$ManualTerraform" apply destroy.tfplan
+terraform "-chdir=$ManualTerraform" state list
 ```
 
 Expect an empty Terraform state and no matching resources in the project. Replace the prefix if you changed the instance name.
@@ -96,7 +98,7 @@ Run the PowerShell 7 script in plan mode to snapshot the Terraform configuration
 .\powershell\Invoke-StandardT4Fallback.ps1 -Project $Project -IapMember 'user:you@example.com' -ReviewPath $ReviewPath
 ```
 
-After explicit approval of the complete batch, apply mode takes the reviewed run ID and manifest SHA-256. The script attempts Singapore b, Singapore c, Jakarta a, and Jakarta b in order. Each attempt has its own Terraform state in the ignored repository directory `.terraform-fallback`. Keep this directory until cleanup is verified.
+After explicit approval of the complete batch, apply mode takes the reviewed run ID and manifest SHA-256. The script attempts Singapore b, Singapore c, Jakarta a, and Jakarta b in order. Each attempt has its own Terraform state in the private runtime directory `%LOCALAPPDATA%\CloudGaming\sessions`. Keep this directory until cleanup is verified.
 
 The script advances only after confirming a capacity error and verifying cleanup in Terraform and Google Cloud. If an operation remains pending, cleanup fails, or a prior attempt is unresolved, inspect the journal and the attempt state before continuing.
 
@@ -129,7 +131,7 @@ Run these commands in PowerShell 7 on the Windows controller. Install Terraform 
 
 The Gaming profile defaults to Standard `g2-standard-4` and Singapore `asia-southeast1-c`, with Taiwan `asia-east1-b` as its sole fallback. `-Region Taiwan` explicitly reverses the order. The runner uses one saved plan per zone, locks execution on this checkout, advances only after a confirmed capacity failure and verified teardown, and stops at its first running VM. Run from a single controller checkout per project. Use `-RunId` to select a specific batch.
 
-The duration can be 15–480 minutes. It includes Windows startup, downloads, and the bootstrap reboot. Compute Engine deletes the VM and its boot disk independently when its runtime limit is reached. Keep the local controller awake and signed in until the cleanup monitor verifies the remaining networking and IAM resources. If the monitor is interrupted, run `.\powershell\Stop-GamingPC.ps1`. The process log and local Terraform state remain under `.terraform-fallback`. The monitor refreshes Google authentication before teardown.
+The duration can be 15–480 minutes. It includes Windows startup, downloads, and the bootstrap reboot. Compute Engine deletes the VM and its boot disk independently when its runtime limit is reached. Keep the local controller awake and signed in until the cleanup monitor verifies the remaining networking and IAM resources. If the monitor is interrupted, run `.\powershell\Stop-GamingPC.ps1`. The process log and local Terraform state remain under `%LOCALAPPDATA%\CloudGaming\sessions`. The monitor refreshes Google authentication before teardown.
 
 ### Windows setup and readiness
 
@@ -276,7 +278,7 @@ Controller status exposes the GPU display flag, Sunshine's recent NVENC and capt
 
 Disposable sessions remain the default. The optional profile attaches one 20 GiB balanced zonal persistent disk in `asia-southeast1-c`. It costs an estimated **USD 2.20/month while allocated**, even when detached. Review the disk plan and session plan separately. The 100 GB disposable boot disk, IAP-only RDP, private streaming and independent VM deletion deadline still apply. [Google Cloud storage pricing](https://cloud.google.com/compute/disks-image-pricing)
 
-1. **Plan disk creation.** Run `.\powershell\Manage-GamingDisk.ps1 -Action Create -Project $Project -Name gcp-cloud-gaming-library-main`. Review the single disk creation and hash. In a separately authorized operation, repeat with `-ApprovedPlanHash <hash>` and enter the displayed approval phrase. Retain the numeric disk ID from the verified result. The disk root and state live under ignored `.terraform-game-disks/<project>/<name>`.
+1. **Plan disk creation.** Run `.\powershell\Manage-GamingDisk.ps1 -Action Create -Project $Project -Name gcp-cloud-gaming-library-main`. Review the single disk creation and hash. In a separately authorized operation, repeat with `-ApprovedPlanHash <hash>` and enter the displayed approval phrase. Retain the numeric disk ID from the verified result. The disk root and state live under ignored `%LOCALAPPDATA%\CloudGaming\game-disks\<project>\<name>`.
 2. **Plan a session.** Run `.\powershell\Start-GamingPC.ps1 -Project $Project -Streaming -GameDiskName gcp-cloud-gaming-library-main -GameDiskId <numeric-id>`. The plan still creates five session resources. The existing disk appears only as an inline VM attachment. The runner checks the full location, numeric ID, purpose label, size, type and absence of other attachments before plan and apply, and checks exclusive ownership and auto-delete after apply. A capacity failure ends this profile after cleanup in Singapore. Approval of the disk creation does not approve the session plan.
 3. **Mount inside Windows.** When the bootstrap has delivered the helper, use elevated Windows PowerShell over IAP. For first use, run `& 'C:\ProgramData\CloudGaming\Mount-GamingDisk.ps1' -ExpectedDiskId <numeric-id> -InitializeEmpty -WhatIf` to check the device match without writing. After confirming it, repeat without `-WhatIf` and review the PowerShell confirmation. It requires the nonboot, read-write metadata attachment and a unique matching Windows device identity. For NVMe it checks the complete Windows EUI against the approved numeric namespace ID; for other interfaces it uses the exact device serial, refuses letter conflicts and scans the full RAW device for nonzero data before initializing. On later boots supply the same `-ExpectedDiskId` and run it without `-InitializeEmpty` to mount the expected NTFS volume at `G:`. Unsupported serial mapping, offline disk, damaged filesystem or interrupted partial initialization requires manual inspection. The helper never reformats an existing partition. Use `G:\Epic Games` as the Epic Games library root and install Universe Sandbox at `G:\Epic Games\UniverseSandbox` and keep launcher login state on the disposable OS disk.
 4. **Stop or let the deadline expire.** Status and teardown show the retained disk and monthly estimate. Teardown rejects unexpected session state, unsafe attachment flags and disk deletion actions. It verifies session resources are gone and the exact retained disk still exists detached. If interrupted after apply begins, run `.\powershell\Stop-GamingPC.ps1 -RunId <run-id>` after reviewing the journal. The retained disk is never imported into session state.
