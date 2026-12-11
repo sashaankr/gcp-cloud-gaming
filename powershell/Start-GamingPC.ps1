@@ -71,7 +71,7 @@ try {
     & $GamingRunner -StopWinner -RunId $runId -ApprovedManifestHash $context.ManifestHash
     throw 'Could not start the cleanup monitor. The VM was removed.'
 }
-Write-Host "VM is running. Run .\Connect-GamingPC.ps1 -RunId $runId -ResetPassword in another terminal."
+Write-Host "VM is running. From the repository root, run .\powershell\Connect-GamingPC.ps1 -RunId $runId -ResetPassword in another terminal."
 Write-Host "Local cleanup monitor PID $($monitor.Id). Log: $monitorLog"
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $previous = ''

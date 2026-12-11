@@ -1,8 +1,8 @@
 #Requires -Version 7.0
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-. (Join-Path $repo 'guest\Initialize-GamingPC.ps1') -LibraryOnly
-. (Join-Path $repo 'GamingPC.Common.ps1')
+. (Join-Path $repo 'powershell/guest\Initialize-GamingPC.ps1') -LibraryOnly
+. (Join-Path $repo 'powershell/GamingPC.Common.ps1')
 function Assert-Equal($Actual, $Expected, [string]$Message) {
     if ($Actual -cne $Expected) { throw "$Message. Expected '$Expected', got '$Actual'." }
 }
@@ -60,7 +60,7 @@ Assert-Equal ($moonlight -join ' ') '--resolution 1920x1080 --fps 60 --bitrate 2
 $rates = @(Get-GamingCost g2-standard-4 60 0 0)
 Assert-Equal $rates[0].TotalUsd 1.2761 'Singapore list-price model'
 Assert-Equal $rates[1].TotalUsd 1.2211 'Taiwan list-price model'
-$env:GAMING_BOOTSTRAP_TEST_PATH = Join-Path $repo 'guest\Initialize-GamingPC.ps1'
+$env:GAMING_BOOTSTRAP_TEST_PATH = Join-Path $repo 'powershell/guest\Initialize-GamingPC.ps1'
 try {
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {
         $ErrorActionPreference = 'Stop'

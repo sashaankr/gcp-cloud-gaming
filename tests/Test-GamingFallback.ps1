@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$source=(Join-Path (Split-Path -Parent $PSScriptRoot) 'Invoke-StandardT4Fallback.ps1')
+$source=(Join-Path (Split-Path -Parent $PSScriptRoot) 'powershell/Invoke-StandardT4Fallback.ps1')
 $zones=@('asia-southeast1-c','asia-east1-b')
 $library='gcp-cloud-gaming-library-fixture'
 $diskPath="projects/mock-project/zones/asia-southeast1-c/disks/$library"
@@ -95,7 +95,8 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
   $scratch=Join-Path ([IO.Path]::GetTempPath()) ('cloud-gaming-fallback-mock-' + [guid]::NewGuid().ToString('N'))
   $batch = Join-Path $scratch '.terraform-fallback\1234abcd'
   New-Item -ItemType Directory -Path $batch -Force | Out-Null
-  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1') -Destination $scratch
+  $null = New-Item -ItemType Directory -Path "$scratch/powershell"
+  Copy-Item -LiteralPath $source,(Join-Path (Split-Path -Parent $source) 'GamingPC.Disk.ps1') -Destination "$scratch/powershell"
   $candidateCount = if ($retained) { 1 } else { $zones.Count }
   $candidates=for($i=0;$i -lt $candidateCount;$i++){
     $dir=Join-Path $batch $zones[$i]
@@ -116,7 +117,7 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
     $global:fallbackMock.Vm = ($candidates | Select-Object -First 1).name
     $journal = Join-Path $batch 'execution.log'
     "$(Get-Date -Format o) START $($zones[0]) $(($candidates | Select-Object -First 1).name)" | Set-Content -LiteralPath $journal
-    & (Join-Path $scratch 'Invoke-StandardT4Fallback.ps1') -StopWinner -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
+    & (Join-Path $scratch 'powershell/Invoke-StandardT4Fallback.ps1') -StopWinner -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
     if ((Get-Content -LiteralPath $journal -Tail 1) -notmatch 'SESSION_CLEAN' -or $global:fallbackMock.Cleanups -ne 1) {
       throw 'Interrupted deployment recovery did not reconcile and detach the disk.'
     }
@@ -124,7 +125,7 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
     continue
   }
   $failure=''
-  $runner = Join-Path $scratch 'Invoke-StandardT4Fallback.ps1'
+  $runner = Join-Path $scratch 'powershell/Invoke-StandardT4Fallback.ps1'
   try {
     & $runner -Apply -RunId 1234abcd -ApprovedManifestHash ('0' * 64)
     throw 'Expected a manifest hash mismatch.'
@@ -133,7 +134,7 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
   }
   if ($global:fallbackMock.Attempts.Count) { throw 'Hash mismatch started a deployment.' }
   try {
-    & (Join-Path $scratch 'Invoke-StandardT4Fallback.ps1') -Apply -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
+    & (Join-Path $scratch 'powershell/Invoke-StandardT4Fallback.ps1') -Apply -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
   } catch { $failure=$_.Exception.Message }
   if ($scenario -eq 'RetainedBusy') {
     if ($failure -notmatch 'already has an attachment' -or $global:fallbackMock.Attempts.Count) { throw "Busy disk safety failed: $failure" }
@@ -168,7 +169,7 @@ foreach ($scenario in 'CapacityThenSuccess','NonCapacity','CleanupFailure','Reta
     }
   }
   if ($scenario -in 'CapacityThenSuccess','RetainedSuccess') {
-    & (Join-Path $scratch 'Invoke-StandardT4Fallback.ps1') -MonitorWinner -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
+    & (Join-Path $scratch 'powershell/Invoke-StandardT4Fallback.ps1') -MonitorWinner -RunId 1234abcd -ApprovedManifestHash (Get-FileHash -LiteralPath $manifest).Hash
     if ((Get-Content -LiteralPath (Join-Path $batch 'execution.log') -Tail 1) -notmatch 'SESSION_CLEAN') { throw 'Simulated winner teardown failed.' }
   }
   "Passed simulated scenario: $scenario"

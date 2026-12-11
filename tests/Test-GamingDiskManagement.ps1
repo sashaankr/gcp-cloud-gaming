@@ -3,8 +3,10 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("gaming-disk-wrapper-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $scratch
-Copy-Item -LiteralPath (Join-Path $repo 'Manage-GamingDisk.ps1'),(Join-Path $repo 'GamingPC.Disk.ps1'),(Join-Path $repo 'game-disk') -Destination $scratch -Recurse
-$scriptPath = Join-Path $scratch 'Manage-GamingDisk.ps1'
+$null = New-Item -ItemType Directory -Path "$scratch/powershell","$scratch/terraform"
+Copy-Item -LiteralPath (Join-Path $repo 'powershell/Manage-GamingDisk.ps1'),(Join-Path $repo 'powershell/GamingPC.Disk.ps1') -Destination "$scratch/powershell"
+Copy-Item -LiteralPath (Join-Path $repo 'terraform/game-disk') -Destination "$scratch/terraform" -Recurse
+$scriptPath = Join-Path $scratch 'powershell/Manage-GamingDisk.ps1'
 $project = 'mock-project'
 $name = 'gcp-cloud-gaming-library-fixture'
 $source = "projects/$project/zones/asia-southeast1-c/disks/$name"

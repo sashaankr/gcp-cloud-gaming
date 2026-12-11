@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 . (Join-Path $PSScriptRoot 'GamingPC.Disk.ps1')
-$GamingStateRoot = Join-Path $PSScriptRoot '.terraform-fallback'
+$GamingStateRoot = Join-Path (Split-Path -Parent $PSScriptRoot) '.terraform-fallback'
 $GamingRunner = Join-Path $PSScriptRoot 'Invoke-StandardT4Fallback.ps1'
 
 function Get-GamingContext([string]$RunId, [switch]$ActiveOnly) {

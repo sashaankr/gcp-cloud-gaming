@@ -108,7 +108,7 @@ function Set-FallbackProfile {
 }
 
 Set-FallbackProfile
-$root = Join-Path $PSScriptRoot '.terraform-fallback'
+$root = Join-Path (Split-Path -Parent $PSScriptRoot) '.terraform-fallback'
 $config = @('main.tf', 'providers.tf', 'versions.tf', 'variables.tf', 'outputs.tf', '.terraform.lock.hcl')
 $capacityErrors = @('ZONE_RESOURCE_POOL_EXHAUSTED', 'ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS',
   'REGION_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS', 'POOL_CAPACITY_INSUFFICIENT')
@@ -273,7 +273,7 @@ try {
       $candidate = [pscustomobject]@{ zone = $zones[$index]; name = "gcp-cloud-gaming-f$nameId-$($index + 1)"; planHash = '' }
       $directory = Join-Path $run $candidate.zone
       New-Item -ItemType Directory -Path $directory | Out-Null
-      foreach ($file in $config) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $directory }
+      foreach ($file in $config) { Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "terraform/$file") -Destination $directory }
       if ($Profile -eq 'Gaming') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'guest') -Destination $directory -Recurse
       }

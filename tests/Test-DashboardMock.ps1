@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot '../dashboard/MockSession.ps1')
+. (Join-Path $PSScriptRoot '../legacy/wpf-dashboard/MockSession.ps1')
 
 function Assert-Equal($Actual, $Expected, [string]$Label) {
     if ($Actual -ne $Expected) { throw "$Label expected '$Expected', got '$Actual'." }

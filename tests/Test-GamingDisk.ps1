@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-. (Join-Path $repo 'GamingPC.Disk.ps1')
+. (Join-Path $repo 'powershell/GamingPC.Disk.ps1')
 $name = 'gcp-cloud-gaming-library-fixture'
 $source = "projects/test-project/zones/asia-southeast1-c/disks/$name"
 $disk = @{ name=$name; id='123456'; selfLink="https://www.googleapis.com/compute/v1/$source";
@@ -28,7 +28,7 @@ if (Test-GamingDiskAttachment @($attachment) 'projects/another-project/zones/asi
     throw 'Unexpected disk source was accepted.'
 }
 
-$env:GAMING_DISK_TEST_HELPER = Join-Path $repo 'guest/Mount-GamingDisk.ps1'
+$env:GAMING_DISK_TEST_HELPER = Join-Path $repo 'powershell/guest/Mount-GamingDisk.ps1'
 try {
     & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {
         $ErrorActionPreference = 'Stop'
@@ -95,7 +95,7 @@ try {
 
 # Exercise Terraform's lifecycle guard using its built-in provider. Only local fixture state is created.
 $guardPattern = '(?m)prevent_destroy\s*=\s*true'
-$canonical = Get-Content (Join-Path $repo 'game-disk/main.tf') -Raw
+$canonical = Get-Content (Join-Path $repo 'terraform/game-disk/main.tf') -Raw
 if ($canonical -notmatch $guardPattern) { throw 'Missing permanent lifecycle guard.' }
 $temp = Join-Path ([IO.Path]::GetTempPath()) ("game-disk-lifecycle-test-" + [guid]::NewGuid().ToString('N'))
 $stage = Join-Path $temp 'review'

@@ -12,8 +12,8 @@ $ErrorActionPreference = 'Stop'
 if (($Action -in 'Delete','Recover') -ne [bool]$DiskId) { throw 'Delete and Recover require the exact numeric disk ID. Create takes no ID.' }
 if ($Action -eq 'Recover' -and $ApprovedPlanHash) { throw 'Recovery is an import and cannot use an apply plan.' }
 if ($env:TF_DATA_DIR -or (Get-ChildItem Env:TF_CLI_ARGS* -ErrorAction SilentlyContinue)) { throw 'Clear Terraform CLI overrides.' }
-$root = Join-Path $PSScriptRoot ".terraform-game-disks/$Project/$Name"
-$sessionRoot = Join-Path $PSScriptRoot '.terraform-fallback'
+$root = Join-Path (Split-Path -Parent $PSScriptRoot) ".terraform-game-disks/$Project/$Name"
+$sessionRoot = Join-Path (Split-Path -Parent $PSScriptRoot) '.terraform-fallback'
 $plan = Join-Path $root 'reviewed.tfplan'
 $operation = $Action.ToLowerInvariant()
 $variables = "-var=project_id=$Project", "-var=name=$Name"
@@ -49,7 +49,7 @@ function Assert-OwnedDiskState {
 
 function Initialize-DiskRoot {
     foreach ($file in 'main.tf','versions.tf','.terraform.lock.hcl') {
-        Copy-Item -LiteralPath (Join-Path "$PSScriptRoot/game-disk" $file) -Destination $root -Force
+        Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) "terraform/game-disk/$file") -Destination $root -Force
     }
     Invoke-DiskTerraform @('init','-input=false','-lockfile=readonly') | Out-Null
 }

@@ -1,4 +1,5 @@
 locals {
+  guest_dir       = fileexists("${path.module}/guest/Initialize-GamingPC.ps1") ? "${path.module}/guest" : "${path.module}/../powershell/guest"
   region          = regex("^(.*)-[a-z]$", var.zone)[0]
   rdp_tag         = "iap-rdp"
   runtime_seconds = var.session_minutes != null ? var.session_minutes * 60 : (var.one_hour_limit ? 3600 : null)
@@ -44,12 +45,12 @@ resource "google_compute_instance" "gaming" {
     gaming-streaming        = tostring(var.enable_streaming)
     windows-startup-script-ps1 = replace(
       replace(
-        file("${path.module}/guest/Initialize-GamingPC.ps1"),
+        file("${local.guest_dir}/Initialize-GamingPC.ps1"),
         "__CLOUD_GAMING_DISK_HELPER__",
-        var.game_disk == null ? "" : filebase64("${path.module}/guest/Mount-GamingDisk.ps1")
+        var.game_disk == null ? "" : filebase64("${local.guest_dir}/Mount-GamingDisk.ps1")
       ),
       "__CLOUD_GAMING_STREAM_HELPER__",
-      var.enable_streaming ? filebase64("${path.module}/guest/Complete-GamingStreaming.ps1") : ""
+      var.enable_streaming ? filebase64("${local.guest_dir}/Complete-GamingStreaming.ps1") : ""
     )
   }, var.game_disk == null ? {} : { gaming-game-disk = var.game_disk }) : null
 

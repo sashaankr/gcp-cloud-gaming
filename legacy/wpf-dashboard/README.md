@@ -3,7 +3,7 @@
 Run the offline prototype on Windows with PowerShell 7.
 
 ```powershell
-pwsh -NoProfile -STA -File .\dashboard\Start-Dashboard.ps1
+pwsh -NoProfile -STA -File .\legacy\wpf-dashboard\Start-Dashboard.ps1
 ```
 
 Select a configuration and click **Start Gaming PC** to generate a simulated review. **Approve simulated deployment** starts the mock session. Try the capacity and cleanup failure scenarios in the configuration panel. Close and reopen the window during installation or cleanup to exercise recovery. The mock stores configuration, timestamps and fixed activity messages under `%LOCALAPPDATA%\GcpCloudGamingDashboard`. The connection buttons demonstrate the expected flow through dialogs. All prices and deadlines displayed by this build are simulated.
@@ -33,5 +33,5 @@ Live integration should forward allowlisted phases and progress messages. Raw pr
 
 ```powershell
 pwsh -NoProfile -File .\tests\Test-DashboardMock.ps1
-pwsh -NoProfile -STA -File .\dashboard\Start-Dashboard.ps1 -SmokeTest
+pwsh -NoProfile -STA -File .\legacy\wpf-dashboard\Start-Dashboard.ps1 -SmokeTest
 ```

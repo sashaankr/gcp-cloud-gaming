@@ -1,4 +1,3 @@
-/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
@@ -13,8 +12,8 @@ crash.*.log
 terraform.rc
 .env
 .env.*
-/override.tf
-/override.tf.json
+override.tf
+override.tf.json
 *_override.tf
 *_override.tf.json
 *credentials*.json
@@ -26,3 +25,14 @@ terraform.rc
 *.rdp
 /.terraform-fallback/
 /.terraform-game-disks/
+
+# Local simulator and workspace outputs
+node_modules/
+dist/
+coverage/
+.dashboard-data/
+*.log
+*.log.err
+.terraform/
+test-results/
+playwright-report/
