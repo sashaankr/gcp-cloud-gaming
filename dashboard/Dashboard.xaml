@@ -1,0 +1,69 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Cloud Gaming" Width="1020" Height="760" MinWidth="820" MinHeight="600" WindowStartupLocation="CenterScreen" Background="#10121A" Foreground="#F0F2FF" FontFamily="Segoe UI" FontSize="15">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="Button">
+      <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Background" Value="#B9ADFF"/><Setter Property="Foreground" Value="#15132C"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style TargetType="ComboBox"><Setter Property="Margin" Value="0,5,0,15"/><Setter Property="Padding" Value="8,4"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Margin" Value="0,5,0,15"/><Setter Property="Padding" Value="8,4"/><Setter Property="Background" Value="#282D41"/><Setter Property="Foreground" Value="#F0F2FF"/></Style>
+    <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="#1B1F2E"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="22"/><Setter Property="Margin" Value="0,0,0,14"/></Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="30,22">
+      <TextBlock Text="Cloud Gaming" FontWeight="Bold" FontSize="36"/>
+      <TextBlock Text="Offline prototype · No cloud operations" Foreground="#AEB8D7" Margin="0,3,0,22"/>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="285"/><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+          <StackPanel>
+            <TextBlock Text="Machine configuration" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,15"/>
+            <TextBlock Text="Machine type"/>
+            <ComboBox x:Name="Machine" SelectedIndex="0"><ComboBoxItem Content="g2-standard-4"/><ComboBoxItem Content="g2-standard-8"/></ComboBox>
+            <TextBlock Text="NVIDIA L4 RTX Virtual Workstation" Foreground="#AEB8D7" Margin="0,-8,0,14"/>
+            <TextBlock Text="Primary region"/>
+            <ComboBox x:Name="Region" SelectedIndex="0"><ComboBoxItem Content="Singapore"/><ComboBoxItem Content="Taiwan"/></ComboBox>
+            <TextBlock Text="Session duration in minutes"/>
+            <TextBox x:Name="Minutes" Text="60"/>
+            <TextBlock Text="Connection"/>
+            <ComboBox x:Name="Mode" SelectedIndex="0"><ComboBoxItem Content="RDP only"/><ComboBoxItem Content="RDP + Moonlight"/></ComboBox>
+            <TextBlock Text="Disposable storage" Foreground="#AEB8D7" Margin="0,-8,0,15"/>
+            <TextBlock Text="Simulation scenario"/>
+            <ComboBox x:Name="Scenario" SelectedIndex="0"><ComboBoxItem Content="Success"/><ComboBoxItem Content="Capacity failure"/><ComboBoxItem Content="Unexpected error"/><ComboBoxItem Content="Fallback cleanup failure"/><ComboBoxItem Content="Cleanup failure"/></ComboBox>
+            <Button x:Name="Review" Content="Start Gaming PC"/>
+          </StackPanel>
+        </Border>
+        <StackPanel Grid.Column="2">
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="Phase" FontSize="24" FontWeight="SemiBold" Foreground="#C5BBFF"/>
+              <TextBlock x:Name="Details" Margin="0,5,0,0" Foreground="#AEB8D7"/>
+              <TextBlock x:Name="Clock" Margin="0,8,0,12" FontWeight="SemiBold"/>
+              <WrapPanel>
+                <Button x:Name="Connect" Content="Connect RDP"/><Button x:Name="Moonlight" Content="Connect Moonlight"/>
+                <Button x:Name="FinishSetup" Content="Simulate streaming setup"/><Button x:Name="Stop" Content="Stop and clean up"/>
+              </WrapPanel>
+              <TextBlock x:Name="Warning" Foreground="#FFBC92"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Plan and cost review" FontSize="19" FontWeight="SemiBold"/>
+              <TextBlock x:Name="Plan" Margin="0,8,0,12" Foreground="#DBE0F4"/>
+              <Button x:Name="Approve" Content="Approve simulated deployment" HorizontalAlignment="Left"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Session activity" FontSize="19" FontWeight="SemiBold" Margin="0,0,0,8"/>
+              <ItemsControl x:Name="Activity">
+                <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#DBE0F4" Margin="0,0,0,6"/></DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

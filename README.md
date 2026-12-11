@@ -311,3 +311,7 @@ Session B was stopped after testing. At 5:49 p.m. IST, teardown verified that th
 ### Phase 6 closure
 
 On December 11, 2026, the separately approved deletion plan removed only the retained Singapore game disk, numeric ID `6346856502731866284`, without creating a snapshot. Google Cloud disk inventory confirmed the disk was absent, and the independent Terraform state was empty. The project inventory showed zero instances, disks, snapshots, instant snapshots, custom images, machine images, addresses, forwarding rules, routers, reservations, and storage buckets. The remaining Compute Engine network, subnets, and firewall rules belonged to the pre-existing default VPC. The tested storage capability stays opt-in and disposable sessions remain the default.
+
+## Phase 7 dashboard
+
+The local Windows dashboard prototype runs offline with simulated Terraform and Google Cloud responses. See the [dashboard guide](dashboard/README.md) for launch instructions, regression checks and the proposed live integration.
