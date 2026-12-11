@@ -10,11 +10,12 @@
 | 6 | Closed | Proved retained NVMe storage survived two disposable RDP sessions. Epic redownloaded the game, so the disk was retired and its deletion verified. The opt-in capability remains. |
 | 7 | Complete | Tested a WPF simulator, then moved active development to a React local dashboard. Preserved WPF under legacy and reorganized the existing repository. |
 | 7.4 | Complete | Centralized runtime and recovery storage, aligned estimates and implemented the live provider. Offline regressions passed. |
-| 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. LLive results](phase-7.5-result.md) |
-
-| 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. LOffline results](phase-7.6-result.md) |
+| 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. [Live results](phase-7.5-result.md) |
+| 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. [Offline results](phase-7.6-result.md) |
 | 7.7 | Closed | Verified terminal-free Windows credentials, refresh and restart recovery, RDP, dashboard teardown, credential removal and runtime estimate. [Live results](phase-7.7-result.md) |
+| 7.8 | Proposed | Final safety acceptance, including natural expiry with the backend offline. Cloud tests require separate approval. [Safety checklist](phase-7.8-safety.md) |
+| 8 | Design only | Evaluate a generalized, versioned private Windows image against the public-image baseline. Builder, capture and retention require separate approval. [Golden image strategy](phase-8-golden-image.md) |
 
-LCLI milestones and investigation notes](operations.md) · LCurrent handoff and evidence](project-status.md)
+[CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
 
 Later work depends on live findings. Automated virtual audio setup needs a clean-image installation and playback test. Reusable images remain an investigation and would need separate approval for cloud creation and storage. Revisit persistent game storage only for a workload with demonstrated reuse value.

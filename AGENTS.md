@@ -14,6 +14,10 @@ Start with [project status](docs/project-status.md) for the handoff and approval
 - Preserve the single-controller lock, IAP-only RDP, private streaming, cloud-enforced deletion deadline and independent cleanup monitor. Verify Terraform state and cloud cleanup before permitting another deployment. Treat interrupted or ambiguous runs as unresolved.
 - Keep credentials, passwords, auth keys, private state, saved plans and sensitive logs outside Git and project documentation. Follow the [runtime and recovery guide](docs/runtime.md). Use the [live review procedure](docs/live-review.md) before any dashboard deployment and the [operations guide](docs/operations.md) for CLI recovery.
 
+## Next-phase proposals
+
+Use the [Phase 7.8 safety checklist](docs/phase-7.8-safety.md) and [Phase 8 golden image strategy](docs/phase-8-golden-image.md) as design handoffs. Each new live batch, builder VM, image, snapshot or persistent disk needs separate explicit approval.
+
 ## Validation and milestone handoff
 
 Run the relevant checks under [Tests in the README](README.md#tests). Use offline fixtures for provider failures and lifecycle tests. Live verification requires separate authorization. Record the method, outcome and evidence boundary for each material result. Call out checks that did not run and any outstanding cleanup.

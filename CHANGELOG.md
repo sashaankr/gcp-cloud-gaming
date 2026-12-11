@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.7 checkpoint
+
+- Added the [Phase 7.8 safety acceptance plan](docs/phase-7.8-safety.md) and [Phase 8 golden image strategy](docs/phase-8-golden-image.md). Both retain their separate cloud approval gates.
+
 ## Phase 7.7 live closeout
 
 - Verified terminal-free credential generation, RDP, restart recovery, complete dashboard teardown and encrypted credential removal. Confirmed the final estimate uses cloud VM deletion time. [Live results](docs/phase-7.7-result.md)

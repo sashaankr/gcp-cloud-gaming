@@ -21,3 +21,5 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 ## Next checkpoint
 
 Phase 7.7 is closed. The live dashboard provisioned the Singapore VM, generated one Windows credential without a terminal prompt, preserved the credential and RDP connection across backend restart, and verified teardown and credential removal. Session history agreed with the VM-deletion-based US$0.32 infrastructure estimate. No new deployment is approved. [Phase 7.7 evidence](phase-7.7-result.md)
+
+The next work is a proposed [Phase 7.8 safety acceptance pass](phase-7.8-safety.md). Natural deadline expiry with the backend offline still needs live evidence. Taiwan fallback retains offline coverage. [Phase 8 golden image strategy](phase-8-golden-image.md) is design only. No cloud operations are authorized at this checkpoint.

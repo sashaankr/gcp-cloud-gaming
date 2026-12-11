@@ -18,3 +18,5 @@ The stop worker exited 0. The owned tunnel process, listener and record disappea
 History records a completed live Singapore session with verified cleanup. VM start at 21:26:02.993 IST to confirmed deletion was 14 minutes 56.753 seconds. The versioned Singapore infrastructure rate yields **US$0.32** when rounded, matching the dashboard. Cleanup verification time was excluded. No invoice, actual egress, taxes or credits were reconciled.
 
 Phase 7.7 acceptance is complete for the reviewed scope. Natural deadline expiry and Taiwan failover were outside this run. [Pre-approved validation checklist](phase-7.7-validation.md)
+
+The final checkpoint independently rechecked project inventory. No instances, disks, snapshots, instant snapshots, project-owned images, machine images, reserved addresses, forwarding rules, routers, reservations or buckets remained. Only the default VPC, subnets and firewall rules were present. All local candidate states were empty or absent, and no encrypted Windows credential artifacts remained.
