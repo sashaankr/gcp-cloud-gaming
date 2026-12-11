@@ -12,7 +12,7 @@
 | 7.4 | Complete | Centralized runtime and recovery storage, aligned estimates and implemented the live provider. Offline regressions passed. |
 | 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. LLive results](phase-7.5-result.md) |
 
-| 7.6 | Offline implementation verified | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. LOffline results](phase-7.6-result.md) |
+| 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. LOffline results](phase-7.6-result.md) |
 
 LCLI milestones and investigation notes](operations.md) · LCurrent handoff and evidence](project-status.md)
 

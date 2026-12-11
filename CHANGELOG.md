@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.7 preparation
+
+- Recorded operator acceptance of the Phase 7.6 simulation and defined the terminal-free live acceptance checks. Deployment still requires separate approval.
+
 ## Phase 7.6 offline credentials and session accounting
 
 - Added approval-bound password generation, an encrypted Windows DPAPI vault and a dashboard credential modal. Added verified IAP launch acknowledgement and stopped new live runtime estimates at cloud VM deletion. [Offline validation](docs/phase-7.6-result.md)

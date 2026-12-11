@@ -15,3 +15,5 @@ The deployment confirmation explains that the approved batch includes one automa
 The production build, two Edge lifecycle tests, 17 backend tests, actual Windows worker probes and Windows DPAPI regression passed. Mock infrastructure covered approval disclosure, the prior HTTP 409 window, retry, repeat viewing, restart-safe storage, process acknowledgement, expiry, exact-candidate deletion lookup, and cost cutoff. No VM, IAP tunnel or cloud password was created for these tests.
 
 The next separately approved live test should confirm that the installed Google Cloud SDK returns a password without prompting, the same password is available after a backend restart, the owned IAP listener and RDP launch are acknowledged, and the encrypted record is gone after verified cleanup. Retest ambiguous failures with mocks.
+
+The operator accepted the modal in the isolated simulation preview. The preview rejected missing or foreign origins, invalid CSRF and unauthenticated requests. Authorized responses were non-cacheable. No mock password appeared in application logs or persistent browser storage. [Phase 7.7 acceptance checklist](phase-7.7-validation.md)

@@ -20,4 +20,4 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 
 ## Next checkpoint
 
-Phase 7.5 demonstrated dashboard deployment, backend restart recovery, RDP login and dashboard-driven cleanup. The replacement worker fix passed the Windows process regression and all 15 backend tests. Any future deployment requires separate approval. The [Phase 7.5 results](phase-7.5-result.md) track the outstanding connection acknowledgement and estimated runtime accounting issues, as well as live checks that still need coverage.
+Phase 7.6 is finalized after operator acceptance in simulation. Phase 7.7 prepares the first terminal-free live credentials test. Generate a new Singapore-first, 60-minute RDP-only batch with Taiwan as the reviewed fallback, then stop for explicit approval. [Phase 7.7 acceptance checklist](phase-7.7-validation.md)
