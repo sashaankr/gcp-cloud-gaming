@@ -376,6 +376,12 @@ try {
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName 'CloudGamingReadiness' -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 
+    $diskHelper = '__CLOUD_GAMING_DISK_HELPER__'
+    if ($diskHelper -and !$diskHelper.StartsWith('__')) {
+        Invoke-InstallStep 'game-disk-helper' {
+            [IO.File]::WriteAllBytes((Join-Path $root 'Mount-GamingDisk.ps1'), [Convert]::FromBase64String($diskHelper))
+        }
+    }
     Invoke-InstallStep 'nvidia-grid' {
         if (!(Get-NvidiaSmi)) {
             $url = 'https://raw.githubusercontent.com/GoogleCloudPlatform/compute-gpu-installation/9a05b735a56c45d87788720ed18ccca7205d224b/windows/install_gpu_driver.ps1'

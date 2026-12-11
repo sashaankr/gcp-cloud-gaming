@@ -87,3 +87,14 @@ variable "enable_streaming" {
   type        = bool
   default     = false
 }
+
+variable "game_disk" {
+  description = "Existing opted-in game disk name. The disk is owned by the separate game-disk root."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.game_disk == null ? true : can(regex("^gcp-cloud-gaming-library-[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$", var.game_disk))
+    error_message = "Use the provisioned gcp-cloud-gaming-library disk name."
+  }
+}

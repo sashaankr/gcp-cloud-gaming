@@ -1,4 +1,5 @@
 #Requires -Version 7.0
+. (Join-Path $PSScriptRoot 'GamingPC.Disk.ps1')
 $GamingStateRoot = Join-Path $PSScriptRoot '.terraform-fallback'
 $GamingRunner = Join-Path $PSScriptRoot 'Invoke-StandardT4Fallback.ps1'
 
@@ -74,6 +75,10 @@ function Get-GamingStatus($Context) {
         RunId = $Context.RunId; Zone = $Context.Candidate.zone; Instance = $Context.Candidate.name
         Infrastructure = $Context.Phase; GuestPhase = 'not-reported'; Step = ''; Checks = $null; TailscaleIPv4 = ''
         ScheduledEndUtc = $null; StartupExitCode = $null
+    }
+    if ($Context.Manifest.gameDisk) {
+        $disk = $Context.Manifest.gameDisk
+        $result.RetainedGameDisk = Get-GamingDiskNotice $disk.name $disk.id
     }
     if ($Context.Phase -ne 'WINNER') { return [pscustomobject]$result }
     $result.ScheduledEndUtc = $Context.Started.AddMinutes($Context.Manifest.sessionMinutes).ToUniversalTime().ToString('o')

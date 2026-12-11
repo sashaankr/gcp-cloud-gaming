@@ -25,3 +25,4 @@ terraform.rc
 *.pfx
 *.rdp
 /.terraform-fallback/
+/.terraform-game-disks/

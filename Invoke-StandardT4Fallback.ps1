@@ -44,6 +44,14 @@ param(
   [Parameter(ParameterSetName = 'Plan')]
   [switch]$PrimaryOnly,
 
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidatePattern('^gcp-cloud-gaming-library-[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$')]
+  [string]$GameDiskName,
+
+  [Parameter(ParameterSetName = 'Plan')]
+  [ValidatePattern('^\d+$')]
+  [string]$GameDiskId,
+
   [Parameter(Mandatory, ParameterSetName = 'Monitor')]
   [switch]$MonitorWinner,
 
@@ -62,6 +70,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+. (Join-Path $PSScriptRoot 'GamingPC.Disk.ps1')
 $profiles = @{
   T4 = @{
     Zones = @('asia-southeast1-b', 'asia-southeast1-c', 'asia-southeast2-a', 'asia-southeast2-b')
@@ -75,6 +84,11 @@ $profiles = @{
   }
 }
 function Set-FallbackProfile {
+  if (($GameDiskName -or $GameDiskId) -and
+      (!$GameDiskName -or !$GameDiskId -or $Profile -ne 'Gaming' -or $PrimaryRegion -ne 'Singapore')) {
+    throw 'Specify both disk name and numeric ID with the Singapore Gaming profile.'
+  }
+  $script:retainedSource = if ($GameDiskName) { "projects/$Project/zones/asia-southeast1-c/disks/$GameDiskName" }
   $script:runtimeSeconds = 3600
   $script:gamingArgs = @()
   if ($Profile -eq 'Gaming') {
@@ -82,11 +96,12 @@ function Set-FallbackProfile {
         $SessionMinutes -lt 15 -or $SessionMinutes -gt 480) { throw 'Invalid gaming manifest configuration.' }
     $locations = if ($PrimaryRegion -eq 'Singapore') { @('asia-southeast1-c', 'asia-east1-b') }
       else { @('asia-east1-b', 'asia-southeast1-c') }
-    if ($PrimaryOnly) { $locations = @($locations[0]) }
+    if ($PrimaryOnly -or $GameDiskName) { $locations = @($locations[0]) }
     $script:hardware = @{ Zones = $locations; Machine = $GamingMachine; Gpu = 'nvidia-l4-vws' }
     $script:runtimeSeconds = 60 * $SessionMinutes
     $script:gamingArgs = @('-var=configure_gaming=true', "-var=session_minutes=$SessionMinutes",
       "-var=enable_streaming=$(([bool]$EnableStreaming).ToString().ToLowerInvariant())")
+    if ($GameDiskName) { $script:gamingArgs += "-var=game_disk=$GameDiskName" }
   } else { $script:hardware = $profiles[$Profile] }
   if (-not $hardware) { throw 'Unknown fallback hardware profile.' }
   $script:zones = $hardware.Zones
@@ -108,6 +123,12 @@ function Get-CloudJson([string[]]$Arguments) {
   $result = & gcloud.cmd @Arguments "--project=$Project" '--format=json'
   if ($LASTEXITCODE) { throw "Google Cloud query failed: $($Arguments -join ' ')" }
   ($result -join [Environment]::NewLine) | ConvertFrom-Json
+}
+
+function Assert-RetainedDiskDetached {
+  if (!$GameDiskName) { return }
+  $disk = Get-CloudJson @('compute', 'disks', 'describe', $GameDiskName, '--zone=asia-southeast1-c')
+  Assert-GamingDiskIdentity $disk $Project $GameDiskName $GameDiskId -Detached
 }
 
 function Get-AttemptResources($Candidate) {
@@ -157,7 +178,19 @@ function Remove-TestResources($Candidate, [string]$Directory) {
     '-var=spot=false', '-var=one_hour_limit=true', "-var=machine_type=$($hardware.Machine)", "-var=gpu_type=$($hardware.Gpu)", "-var=iap_member=$IapMember")
   $variables += $gamingArgs
   $tracked = @(Get-TrackedAddresses $Directory)
-  foreach ($item in @(Get-AttemptResources $Candidate)) {
+  if ($GameDiskName -and ($tracked | Where-Object { $_ -notmatch '^(data\.google_compute_image\.windows|google_compute_instance\.gaming|google_compute_network\.gaming|google_compute_subnetwork\.gaming|google_compute_firewall\.iap_rdp|google_iap_tunnel_instance_iam_member\.rdp\[0\])$' })) {
+    throw 'Unexpected session-state resource. Teardown stopped before planning destruction.'
+  }
+  $resources = @(Get-AttemptResources $Candidate)
+  if ($GameDiskName) {
+    $instance = ($resources | Where-Object Address -eq 'google_compute_instance.gaming').Resource
+    if ($instance -and (!$instance.disks -or
+        (($instance.disks | Where-Object { !$_.boot }) -and
+            !(Test-GamingDiskAttachment $instance.disks $retainedSource -Observed)))) {
+      throw 'Could not prove the VM has only the approved non-auto-deleting disk. Cleanup halted.'
+    }
+  }
+  foreach ($item in $resources) {
     if ($item.Address -and $item.Address -notin $tracked) {
       Invoke-Terraform $Directory (@('import', '-input=false', '-no-color') + $variables + @($item.Address, $item.Id)) |
         Write-Host
@@ -165,9 +198,18 @@ function Remove-TestResources($Candidate, [string]$Directory) {
   }
   Invoke-Terraform $Directory (@('plan', '-destroy', '-input=false', '-no-color', '-out=cleanup.tfplan') + $variables) |
     Select-String '^Plan:' | Write-Host
+  if ($GameDiskName) {
+    $cleanup = Invoke-Terraform $Directory @('show', '-json', 'cleanup.tfplan') | ConvertFrom-Json
+    if ($cleanup.resource_changes | Where-Object {
+      $_.mode -eq 'managed' -and ($_.type -eq 'google_compute_disk' -or ($_.change.actions -join ',') -notin 'delete','no-op')
+    }) { throw 'Cleanup plan has an unexpected change. No cleanup was applied.' }
+  }
   Invoke-Terraform $Directory @('apply', '-input=false', '-no-color', 'cleanup.tfplan') | Write-Host
   $remaining = @(Get-AttemptResources $Candidate)
   $disk = @($remaining | Where-Object Query -eq 'disks')
+  if ($disk | Where-Object {
+    $_.Resource.name -like 'gcp-cloud-gaming-library-*' -or $_.Resource.labels.purpose -eq 'cloud-gaming-library'
+  }) { throw 'A retained disk appeared in the disposable boot-disk cleanup inventory. No disk was deleted.' }
   if ($disk.Count -eq 1 -and $remaining.Count -eq 1 -and -not $disk[0].Resource.users) {
     & gcloud.cmd compute disks delete $Candidate.name "--project=$Project" "--zone=$($Candidate.zone)" --quiet
     if ($LASTEXITCODE) { throw 'Could not delete the detached test boot disk.' }
@@ -175,6 +217,8 @@ function Remove-TestResources($Candidate, [string]$Directory) {
   if (@(Get-TrackedAddresses $Directory).Count -or @(Get-AttemptResources $Candidate).Count) {
     throw "Cleanup verification failed for $($Candidate.name). No further zones were attempted."
   }
+  Assert-RetainedDiskDetached
+  if ($GameDiskName) { Get-GamingDiskNotice $GameDiskName $GameDiskId | Write-Warning }
 }
 
 function Assert-ReviewablePlan([string]$Directory, $Candidate) {
@@ -189,6 +233,7 @@ function Assert-ReviewablePlan([string]$Directory, $Candidate) {
       $vm.machine_type -ne $hardware.Machine -or $vm.scheduling[0].provisioning_model -ne 'STANDARD' -or
       $vm.scheduling[0].max_run_duration[0].seconds -ne $runtimeSeconds -or
       $vm.scheduling[0].instance_termination_action -ne 'DELETE' -or $vm.scheduling[0].automatic_restart -ne $false -or
+      !(Test-GamingDiskAttachment $vm.attached_disk $retainedSource) -or
       $vm.guest_accelerator[0].type -ne $hardware.Gpu -or $vm.guest_accelerator[0].count -ne 1) {
     throw "Saved plan does not match the approved Standard GPU fallback in $($Candidate.zone)."
   }
@@ -221,6 +266,7 @@ try {
   $run = Join-Path $root $RunId
   $manifestPath = Join-Path $run 'manifest.json'
   if (-not $Apply -and -not $MonitorWinner -and -not $StopWinner) {
+    Assert-RetainedDiskDetached
     New-Item -ItemType Directory -Path $run | Out-Null
     $candidates = for ($index = 0; $index -lt $zones.Count; $index++) {
       $nameId = if ($ReviewedRunId) { $ReviewedRunId } else { $RunId }
@@ -247,6 +293,7 @@ try {
       $manifestData.sessionMinutes = $SessionMinutes
       $manifestData.streaming = [bool]$EnableStreaming
       $manifestData.primaryOnly = [bool]$PrimaryOnly
+      if ($GameDiskName) { $manifestData.gameDisk = @{ name = $GameDiskName; id = $GameDiskId } }
     }
     $manifestData |
       ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath
@@ -254,6 +301,7 @@ try {
     & {
       "Standard $Profile fallback run $RunId"
       "Saved-plan manifest SHA-256: $manifestHash"
+      if ($GameDiskName) { Get-GamingDiskNotice $GameDiskName $GameDiskId }
       foreach ($candidate in $candidates) {
         ''
         "=== $($candidate.zone) ==="
@@ -279,6 +327,10 @@ try {
     $SessionMinutes = $manifest.sessionMinutes
     $EnableStreaming = [bool]$manifest.streaming
     $PrimaryOnly = [bool]$manifest.primaryOnly
+    if ($manifest.gameDisk) {
+      $GameDiskName = $manifest.gameDisk.name
+      $GameDiskId = $manifest.gameDisk.id
+    }
   }
   Set-FallbackProfile
   if (($manifest.candidates.zone -join ',') -ne ($zones -join ',')) { throw 'Unexpected fallback zone order.' }
@@ -353,6 +405,7 @@ try {
     if (@(Get-TrackedAddresses $directory).Count -or @(Get-AttemptResources $candidate).Count) {
       throw "Existing resources for $($candidate.name). Stopped without applying another plan."
     }
+    Assert-RetainedDiskDetached
     "$(Get-Date -Format o) START $($candidate.zone) $($candidate.name)" | Add-Content -LiteralPath $journal
     $log = Join-Path $directory 'apply.log'
     & terraform "-chdir=$directory" apply -input=false -no-color approved.tfplan 2>&1 |
@@ -362,12 +415,22 @@ try {
       $vm = $null
       try {
         $vm = Get-CloudJson @('compute', 'instances', 'describe', $candidate.name, "--zone=$($candidate.zone)")
+        if ($GameDiskName) {
+          $disk = Get-CloudJson @('compute', 'disks', 'describe', $GameDiskName, '--zone=asia-southeast1-c')
+          Assert-GamingDiskIdentity $disk $Project $GameDiskName $GameDiskId
+          $users = @($disk.users | Where-Object { $_ })
+          if ($users.Count -ne 1 -or $users[0] -cnotmatch "/projects/$Project/zones/$($candidate.zone)/instances/$($candidate.name)$") {
+            throw 'Could not verify that the winning instance is the exclusive disk writer.'
+          }
+        }
       } catch {
+        $vm = $null
         Write-Warning 'Could not verify the running VM. Reconciling test resources before exit.'
       }
       if ($vm -and $vm.status -eq 'RUNNING' -and $vm.scheduling.provisioningModel -eq 'STANDARD' -and
           $vm.machineType.Split('/')[-1] -eq $hardware.Machine -and
           [long]$vm.scheduling.maxRunDuration.seconds -eq $runtimeSeconds -and $vm.scheduling.instanceTerminationAction -eq 'DELETE' -and
+          (!$GameDiskName -or (Test-GamingDiskAttachment $vm.disks $retainedSource -Observed)) -and
           $vm.guestAccelerators.acceleratorType.Split('/')[-1] -eq $hardware.Gpu) {
         $started = if ($vm.lastStartTimestamp) { [DateTimeOffset]$vm.lastStartTimestamp } else { [DateTimeOffset]::UtcNow }
         "$(Get-Date -Format o) WINNER $($candidate.zone) $($candidate.name) $($started.ToString('o'))" |

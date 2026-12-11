@@ -38,16 +38,20 @@ resource "google_compute_instance" "gaming" {
   machine_type = var.machine_type
   tags         = [local.rdp_tag]
 
-  metadata = var.configure_gaming ? {
+  metadata = var.configure_gaming ? merge({
     enable-guest-attributes = "TRUE"
     serial-port-enable      = "FALSE"
     gaming-streaming        = tostring(var.enable_streaming)
     windows-startup-script-ps1 = replace(
-      file("${path.module}/guest/Initialize-GamingPC.ps1"),
+      replace(
+        file("${path.module}/guest/Initialize-GamingPC.ps1"),
+        "__CLOUD_GAMING_DISK_HELPER__",
+        var.game_disk == null ? "" : filebase64("${path.module}/guest/Mount-GamingDisk.ps1")
+      ),
       "__CLOUD_GAMING_STREAM_HELPER__",
       var.enable_streaming ? filebase64("${path.module}/guest/Complete-GamingStreaming.ps1") : ""
     )
-  } : null
+  }, var.game_disk == null ? {} : { gaming-game-disk = var.game_disk }) : null
 
   boot_disk {
     auto_delete = true
@@ -60,6 +64,11 @@ resource "google_compute_instance" "gaming" {
   }
 
   lifecycle {
+    precondition {
+      condition     = var.game_disk == null || (var.configure_gaming && var.zone == "asia-southeast1-c" && !var.spot && local.runtime_seconds != null)
+      error_message = "The retained game disk is only available for time-limited Standard Gaming sessions in Singapore zone c."
+    }
+
     # Password resets append transient public-key requests via gcloud outside Terraform.
     ignore_changes = [metadata["windows-keys"]]
 
@@ -70,6 +79,16 @@ resource "google_compute_instance" "gaming" {
     precondition {
       condition     = (startswith(var.machine_type, "g2-")) == (var.gpu_type == "nvidia-l4-vws")
       error_message = "Use nvidia-l4-vws with a G2 machine, or a T4 accelerator with n1-standard-4."
+    }
+  }
+
+  dynamic "attached_disk" {
+    for_each = var.game_disk == null ? [] : [var.game_disk]
+    content {
+      source       = "projects/${var.project_id}/zones/${var.zone}/disks/${attached_disk.value}"
+      device_name  = "cg-game-library"
+      mode         = "READ_WRITE"
+      force_attach = false
     }
   }
 

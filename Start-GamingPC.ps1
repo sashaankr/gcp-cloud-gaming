@@ -7,6 +7,8 @@ param(
     [ValidateSet('Singapore','Taiwan')][string]$Region = 'Singapore',
     [ValidateRange(15,480)][int]$SessionMinutes = 60,
     [switch]$Streaming,
+    [ValidatePattern('^gcp-cloud-gaming-library-[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$')][string]$GameDiskName,
+    [ValidatePattern('^\d+$')][string]$GameDiskId,
     [switch]$LaunchMoonlight,
     [ValidatePattern('^[1-9]\d{2,3}x[1-9]\d{2,3}$')][string]$Resolution = '1920x1080',
     [ValidateRange(10,240)][int]$Fps = 60,
@@ -33,6 +35,10 @@ $params = @{
     Profile = 'Gaming'; Project = $Project; IapMember = $IapMember; GamingMachine = $MachineType
     PrimaryRegion = $Region; SessionMinutes = $SessionMinutes; EnableStreaming = $Streaming; ReviewPath = $review
 }
+if ($GameDiskName -or $GameDiskId) {
+    $params.GameDiskName = $GameDiskName
+    $params.GameDiskId = $GameDiskId
+}
 $plan = @(& $GamingRunner @params)
 $id = $plan | Where-Object { $_ -match '^Run ID: [0-9a-f]{8}$' } | Select-Object -Last 1
 if (!$id) { throw 'The fallback runner did not produce a reviewable batch.' }
@@ -42,6 +48,7 @@ $context = Get-GamingContext $runId
 $plan
 "List-price estimate for $SessionMinutes minutes before credits and taxes. Transfer assumes $EstimateBitrateMbps Mbps for the full session at an illustrative USD $EstimateEgressUsdPerGiB/GiB."
 Get-GamingCost $MachineType $SessionMinutes $EstimateBitrateMbps $EstimateEgressUsdPerGiB | Format-Table -AutoSize | Out-Host
+if ($context.Manifest.gameDisk) { Get-GamingDiskNotice $GameDiskName $GameDiskId | Write-Warning }
 if (!$Deploy) { return }
 
 Write-Host 'Review the saved plans and costs before approving. Only one VM can win the bounded fallback.'
