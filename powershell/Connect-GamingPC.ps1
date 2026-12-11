@@ -4,6 +4,7 @@ param(
     [ValidatePattern('^[a-f0-9]{8}$')][string]$RunId,
     [Parameter(ParameterSetName='Rdp')][ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [Parameter(ParameterSetName='Rdp')][switch]$ResetPassword,
+    [Parameter(ParameterSetName='Rdp')][switch]$ResetPasswordOnly,
     [Parameter(ParameterSetName='Rdp')][ValidatePattern('^[a-zA-Z][a-zA-Z0-9-]{0,18}$')][string]$User = 'gamingadmin',
     [Parameter(Mandatory,ParameterSetName='Moonlight')][switch]$Moonlight,
     [Parameter(ParameterSetName='Moonlight')][switch]$Launch,
@@ -47,11 +48,12 @@ if ($Moonlight) {
     return
 }
 $scope = @("--project=$($context.Manifest.project)", "--zone=$($context.Candidate.zone)")
-if ($ResetPassword) {
+if ($ResetPassword -or $ResetPasswordOnly) {
     Write-Host 'Google Cloud displays the Windows password in this terminal. Keep it private.'
     & gcloud.cmd compute reset-windows-password $context.Candidate.name @scope "--user=$User"
     if ($LASTEXITCODE) { throw 'Windows password reset failed. Try again after the guest agent finishes initializing.' }
 }
+if ($ResetPasswordOnly) { return }
 Write-Host "Keep this tunnel window open. In a second terminal run mstsc /v:127.0.0.1:$LocalPort and sign in as .\$User."
 & gcloud.cmd compute start-iap-tunnel $context.Candidate.name 3389 @scope "--local-host-port=127.0.0.1:$LocalPort"
 if ($LASTEXITCODE) { throw 'The IAP tunnel exited with an error.' }

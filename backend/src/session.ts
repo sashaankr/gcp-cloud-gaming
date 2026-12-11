@@ -23,7 +23,7 @@ export class Session {
     this.#persist = persist
   }
 
-  #change(update: (next: Snapshot) => void) {
+  protected change(update: (next: Snapshot) => void) {
     const next = structuredClone(this.state)
     update(next)
     this.#persist(next)
@@ -31,10 +31,14 @@ export class Session {
     return next
   }
 
+  discardReview() {
+    if (this.state.phase === 'review') this.change(s => { s.phase = 'idle'; s.plan = null; s.events = [] })
+  }
+
   configure(configuration: Configuration) {
     if (!editable(this.state.phase)) throw new Conflict('Configuration is locked until cleanup is verified.')
     if (JSON.stringify(configuration) === JSON.stringify(this.state.configuration)) return this.state
-    return this.#change(s => {
+    return this.change(s => {
       s.configuration = configuration
       s.revision++
       if (s.phase === 'review') {
@@ -47,7 +51,7 @@ export class Session {
 
   plan(revision: number, now: number) {
     if (!editable(this.state.phase) || revision !== this.state.revision) throw new Conflict('Configuration changed. Review the current settings.')
-    return this.#change(s => {
+    return this.change(s => {
       const c = s.configuration
       const id = randomUUID().slice(0, 8)
       const resourceLines = '+ google_compute_instance.gaming\n+ google_compute_network.gaming\n+ google_compute_subnetwork.gaming\n+ google_compute_firewall.iap_rdp\n+ google_iap_tunnel_instance_iam_member.rdp[0]'
@@ -68,7 +72,7 @@ export class Session {
     if (phase !== 'review' || !plan || plan.approved || id !== plan.id || hash !== plan.hash || hash !== planHash(this.state.configuration, plan.text)) {
       throw new Conflict('This plan is stale, already approved, or does not match the reviewed hash.')
     }
-    return this.#change(s => {
+    return this.change(s => {
       s.plan!.approved = true
       this.#transition(s, 'deploying', now, `Plan approved. Requesting ${s.region} capacity.`, true)
     })
@@ -76,19 +80,19 @@ export class Session {
 
   stop(now: number) {
     if (!active(this.state.phase) && this.state.phase !== 'cleanup-failed') throw new Conflict('Cleanup is unavailable in this phase.')
-    return this.#change(s => this.#clean(s, now, 'Removing disposable resources and checking inventory.'))
+    return this.change(s => this.#clean(s, now, 'Removing disposable resources and checking inventory.'))
   }
 
   setup(now: number) {
     if (this.state.phase !== 'awaiting-setup') throw new Conflict('Streaming setup is unavailable in this phase.')
-    return this.#change(s => this.#transition(s, 'ready', now, 'Simulated Tailscale, pairing and console handoff complete.'))
+    return this.change(s => this.#transition(s, 'ready', now, 'Simulated Tailscale, pairing and console handoff complete.'))
   }
 
   connect(method: 'rdp' | 'moonlight', now: number) {
     if (!active(this.state.phase) || (method === 'moonlight' && (this.state.phase !== 'ready' || !this.state.configuration.streaming))) {
       throw new Conflict('This connection is unavailable in the current phase.')
     }
-    return this.#change(s => {
+    return this.change(s => {
       s.connection = method
       this.#record(s, now, method === 'rdp' ? 'Simulated IAP tunnel and Remote Desktop launch.' : 'Simulated private Moonlight launch.')
     })
@@ -113,7 +117,7 @@ export class Session {
   tick(now: number) {
     const { phase, nextAt, deadline } = this.state
     if (!(nextAt !== null && nextAt <= now) && !(active(phase) && deadline !== null && deadline <= now)) return
-    this.#change(s => {
+    this.change(s => {
       // Advance using scheduled transition timestamps so downtime does not extend a session.
       for (let count = 0; count < 12; count++) {
         if (active(s.phase) && s.deadline !== null && s.deadline <= now &&

@@ -5,6 +5,7 @@ import { json, login, mutate } from '../services/api'
 export function useSession() {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [error, setError] = useState('')
+  const [liveEnabled, setLiveEnabled] = useState(false)
   const [online, setOnline] = useState(false)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -15,7 +16,9 @@ export function useSession() {
     let retry: number | undefined
     async function connect() {
       try {
-        csrf.current = (await login()).csrf
+        const session = await login()
+        csrf.current = session.csrf
+        if (!stopped) setLiveEnabled(session.liveEnabled)
         const state = await json<Snapshot>('/api/state')
         if (stopped) return
         setSnapshot(state)
@@ -57,5 +60,5 @@ export function useSession() {
     }
   }
 
-  return { snapshot, error, online, busy, act }
+  return { snapshot, error, online, busy, liveEnabled, act }
 }

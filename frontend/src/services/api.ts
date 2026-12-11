@@ -10,7 +10,7 @@ export async function json<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export function login() {
-  return json<{ csrf: string }>('/api/bootstrap', { headers: { 'X-Gaming-Bootstrap': '1' } })
+  return json<{ csrf: string; liveEnabled: boolean }>('/api/bootstrap', { headers: { 'X-Gaming-Bootstrap': '1' } })
 }
 
 export function mutate(path: string, csrf: string, method: 'POST' | 'PUT', body?: object) {

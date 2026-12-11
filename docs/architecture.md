@@ -24,6 +24,12 @@ The backend persists transitions before publishing them. It serializes approval 
 
 The CLI and dashboard share a private Windows runtime outside the checkout. Closed-session state, old plans and previous backups are in the checksum-verified historical archive. New candidates copy Terraform sources from `terraform/` and bootstrap files from `powershell/guest/`. See [runtime paths and recovery](runtime.md) for the migration and rollback procedure.
 
-## Separately reviewed live milestone
+## Live provider
 
-Add a fixed-operation PowerShell adapter using typed arguments and redacted structured events. Verify each candidate’s actual Terraform binary plan hash and the manifest before accepting a deployment request. Reuse the CLI’s operation lock, independent cleanup monitor, cloud-side DELETE deadline and verified fallback. Reconcile active and interrupted CLI journals at startup. For live status, read the actual cloud deletion timestamp and distinguish unknown telemetry from confirmed readiness. IAP RDP remains the default. Optional Moonlight uses the verified private tailnet path with interactive enrollment and pairing. Credentials and raw command streams stay outside the API and browser. Keep the retained disk capability opt-in through the CLI.
+Simulation and live mode have separate persisted state and share the authenticated API. A live-enabled launch makes mode selection available. Mode changes require a confirmation and are rejected while a session or unresolved operation is active. The simulator never calls the PowerShell bridge.
+
+The bridge uses a fixed script with structured JSON sent through standard input. It invokes approved CLI entry points with validated arguments, returns allowlisted status data, and keeps raw plan text and subprocess streams in trusted local files or windows. Fastify queues operations asynchronously and sends authoritative snapshots over SSE. The runner retains the shared execution lock, binary plan and manifest checks, and verified regional fallback. Recovery consults the local run journal and cloud status. It never automatically reapplies an interrupted plan.
+
+The live countdown reads Compute Engine's effective termination timestamp when available. The controller starts a separate cleanup monitor for a verified winner. The VM retains its independent maximum duration and DELETE action. RDP uses a loopback IAP tunnel whose listener is checked against the child process tree. Moonlight uses the existing private tailnet and guest readiness checks.
+
+See the [first live test proposal](live-review.md) for the separate approval gate and remaining live verification. [Compute Engine instance fields](https://docs.cloud.google.com/compute/docs/reference/rest/v1/instances)

@@ -13,6 +13,9 @@ param(
   [string]$ReviewPath,
 
   [Parameter(ParameterSetName = 'Plan')]
+  [switch]$Structured,
+
+  [Parameter(ParameterSetName = 'Plan')]
   [ValidatePattern('^[a-f0-9]{8}$')]
   [string]$ReviewedRunId,
 
@@ -25,6 +28,9 @@ param(
 
   [Parameter(Mandatory, ParameterSetName = 'Stop')]
   [switch]$StopWinner,
+
+  [Parameter(ParameterSetName = 'Stop')]
+  [switch]$RecoverUnstarted,
 
   [Parameter(ParameterSetName = 'Plan')]
   [ValidateSet('g2-standard-4', 'g2-standard-8')]
@@ -316,8 +322,12 @@ try {
         Invoke-Terraform (Join-Path $run $candidate.zone) @('show', '-no-color', 'approved.tfplan')
       }
     } | Set-Content -LiteralPath $ReviewPath
-    "Run ID: $RunId"
-    "Manifest SHA-256: $manifestHash"
+    if ($Structured) {
+      [pscustomobject]@{ RunId = $RunId; ManifestHash = $manifestHash }
+    } else {
+      "Run ID: $RunId"
+      "Manifest SHA-256: $manifestHash"
+    }
     return
   }
 
@@ -351,6 +361,19 @@ try {
 
   if ($MonitorWinner -or $StopWinner) {
     $journal = Join-Path $run 'execution.log'
+    if ($RecoverUnstarted -and !(Test-Path -LiteralPath $journal)) {
+      foreach ($planned in $manifest.candidates) {
+        Wait-AttemptOperations $planned | Out-Null
+        $candidateState = Join-Path $run $planned.zone
+        if (@(Get-TrackedAddresses $candidateState).Count -or @(Get-AttemptResources $planned).Count) {
+          throw 'Unexpected resources for an unstarted batch. Local recovery is required.'
+        }
+      }
+      $planned = $manifest.candidates[0]
+      "$(Get-Date -Format o) SESSION_CLEAN $($planned.zone) $($planned.name)" | Add-Content -LiteralPath $journal
+      'Unstarted batch verified empty and closed.'
+      return
+    }
     $entry = Get-Content -LiteralPath $journal -Tail 1
     if ($entry -match ' (SESSION_CLEAN|CLEAN) ') { 'Session cleanup was already verified.'; return }
     if ($entry -notmatch ' (?<action>WINNER|START) (?<zone>\S+) (?<name>\S+)(?: (?<start>\S+))?$') {
@@ -384,6 +407,11 @@ try {
     $token = & gcloud.cmd auth print-access-token
     if ($LASTEXITCODE -or -not $token) { throw 'Could not refresh Google Cloud authentication for teardown.' }
     $env:GOOGLE_OAUTH_ACCESS_TOKEN = $token
+    if (Test-Path -LiteralPath (Join-Path $run 'rdp-tunnel.json')) {
+      . (Join-Path $PSScriptRoot 'GamingPC.Rdp.ps1')
+      try { Stop-GamingDashboardRdp ([pscustomobject]@{ Directory = $run }) }
+      catch { Write-Warning 'The local IAP tunnel could not be stopped.' }
+    }
     Remove-TestResources $candidate $directory
     "$(Get-Date -Format o) SESSION_CLEAN $zone $name" | Add-Content -LiteralPath $journal
     "Session cleanup verified for $name in $zone."

@@ -7,6 +7,7 @@ import type { Configuration, Scenario } from '../../backend/src/contracts'
 import { Duration, Estimate, MachineConfig, usd } from './components/Configuration'
 import { CurrentSession } from './components/Session'
 import { Modal } from './components/Modal'
+import { json } from './services/api'
 import { useSession } from './hooks/useSession'
 
 const nav = [
@@ -18,11 +19,14 @@ const labels: Record<Scenario, string> = {
 }
 
 export function App() {
-  const { snapshot: s, error, online, busy, act } = useSession()
+  const { snapshot: s, error, online, busy, liveEnabled, act } = useSession()
   const [page, setPage] = useState<typeof nav[number][0]>('Overview')
   const [review, setReview] = useState(true)
   const [confirmStop, setConfirmStop] = useState(false)
 
+  const live = s?.mode === 'live'
+  const [modeTarget, setModeTarget] = useState<'simulation' | 'live'>()
+  const [preflight, setPreflight] = useState('')
   const disabled = !online || busy
   const canEdit = s && ['idle', 'review', 'clean'].includes(s.phase)
   const plan = s?.phase === 'review' ? s.plan : null
@@ -45,14 +49,14 @@ export function App() {
           {nav.map(([label, Icon]) => <button key={label} aria-current={label === page ? 'page' : undefined}
             className={label === page ? 'nav-active' : ''} onClick={() => setPage(label)}><Icon/><span>{label}</span></button>)}
         </nav>
-        <div className="sidebar-foot"><FiShield/><div>Local workspace<small>Simulation environment</small></div></div>
+        <div className="sidebar-foot"><FiShield/><div>Local workspace<small>{live ? 'Live infrastructure' : 'Simulation environment'}</small></div></div>
       </aside>
       <main>
         <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div>
-          <span className="badge"><i className={online ? '' : 'offline'}/>{online ? 'Simulation only · Online' : 'Reconnecting'}</span>
+          <span className="badge"><i className={online ? '' : 'offline'}/>{online ? (live ? 'Live Google Cloud' : 'Simulation only · Online') : 'Reconnecting'}</span>
         </header>
         <div className="content">
-          {error && <div className="error-banner" role="alert">{error}</div>}
+          {(error || s?.notice) && <div className="error-banner" role="alert">{error || s?.notice}</div>}
           {page === 'Overview' && <motion.section className="hero" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             <div><span className="hero-chip"><FiZap/> NVIDIA L4 RTX</span>
               <h1>Your cloud<br/>gaming PC.</h1>
@@ -104,29 +108,47 @@ export function App() {
             <section className="panel"><h2>Local prerequisites</h2>
               <p className="muted">This prototype uses Node.js and a browser. Future live sessions will require PowerShell 7, Terraform, the Google Cloud CLI and Remote Desktop. Moonlight mode will also require Tailscale and Moonlight PC.</p>
             </section>
-            <section className="panel"><h2>Simulation settings</h2><p className="muted">Choose an outcome to exercise in the next simulated session.</p>
+            {liveEnabled && <section className="panel"><h2>Operating mode</h2>
+              <p className="muted">{live ? 'Live mode uses your configured Google Cloud project.' : 'Simulation runs locally with mocked resources.'}</p>
+              <Button className="secondary" disabled={disabled || !canEdit} onClick={() => setModeTarget(live ? 'simulation' : 'live')}>Switch to {live ? 'simulation' : 'live mode'}</Button>
+              {live && <Button className="secondary" disabled={disabled} onClick={async () => {
+                try {
+                  const p = await json<{ authenticated: boolean; projectValid: boolean; terraform: boolean; gcloud: boolean; rdp: boolean }>('/api/preflight')
+                  setPreflight(p.authenticated && p.projectValid && p.terraform && p.gcloud && p.rdp ? 'Local tools, Google authentication and project access verified.' : 'Check gcloud sign-in, project access, Terraform and Remote Desktop.')
+                } catch { setPreflight('Unable to verify local prerequisites.') }
+              }}>Check prerequisites</Button>}
+              {live && preflight && <p role="status" className="muted">{preflight}</p>}
+            </section>}
+            {!live && <section className="panel"><h2>Simulation settings</h2><p className="muted">Choose an outcome to exercise in the next simulated session.</p>
               <label>Scenario<select disabled={disabled || !canEdit} value={s.configuration.scenario} onChange={e => change({ scenario: e.currentTarget.value as Scenario })}>
                 {scenarios.map(scenario => <option key={scenario} value={scenario}>{labels[scenario]}</option>)}
               </select></label>
-            </section>
+            </section>}
           </div>}
         </div>
       </main>
 
-      {s && plan && review && <Modal title="Review simulated deployment" close={() => setReview(false)}>
+      {s && plan && review && <Modal title={live ? 'Review live deployment' : 'Review simulated deployment'} close={() => setReview(false)}>
         <p className="muted">{s.configuration.minutes} minutes · {s.configuration.streaming ? 'RDP + Moonlight' : 'RDP Only'}</p>
         <div className="plan-prices">{[s.configuration.region, alternate(s.configuration.region)].map(region => <div key={region}>{region}<strong>{usd(estimatedCost(s.configuration, region))}</strong></div>)}</div>
         <p className="muted">Infrastructure estimates for the full session. Only one region can win.</p>
         <p className="muted">Potential egress {usd(estimatedEgress(s.configuration).usd)} at {estimatedEgress(s.configuration).mbps} Mbps for the full session. Taxes and credits excluded.</p>
-        <pre>{plan.text}</pre><p className="plan-hash"><strong>SHA-256</strong> {plan.hash}</p>
+        {live && <Button className="secondary" disabled={disabled} onClick={() => { void act('review', { id: plan.id, hash: plan.hash }) }}>Open full plan in Notepad</Button>}
+        <pre>{plan.text}</pre><p className="plan-hash"><strong>{live ? 'Manifest SHA-256' : 'SHA-256'}</strong> {plan.hash}</p>
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="dialog-actions"><Button className="secondary" onClick={() => setReview(false)}>Back</Button>
           <Button className="primary" disabled={disabled} onClick={async () => {
             if (await act('approve', { id: plan.id, hash: plan.hash })) setReview(false)
-          }}>Approve simulated deployment</Button></div>
+          }}>{live ? 'Approve exact live plans' : 'Approve simulated deployment'}</Button></div>
+      </Modal>}
+      {modeTarget && <Modal title={modeTarget === 'live' ? 'Enable live mode?' : 'Return to simulation?'} close={() => setModeTarget(undefined)}>
+        <p className="muted">{modeTarget === 'live' ? 'Connecting the local dashboard to Google Cloud. Creating resources still requires approving a saved plan.' : 'Switch to an independent simulated session.'}</p>
+        {error && <p className="danger" role="alert">{error}</p>}
+        <div className="dialog-actions"><Button className="secondary" onClick={() => setModeTarget(undefined)}>Cancel</Button>
+          <Button className="primary" disabled={disabled} onClick={async () => { if (await act('mode', { mode: modeTarget })) setModeTarget(undefined) }}>Confirm mode switch</Button></div>
       </Modal>}
       {confirmStop && <Modal title="Stop and clean up?" close={() => setConfirmStop(false)}>
-        <p className="muted">End this simulated session and verify removal of its disposable resources.</p>
+        <p className="muted">{live ? 'End this live session and verify removal of its disposable resources.' : 'End this simulated session and verify removal of its disposable resources.'}</p>
         {error && <p className="danger" role="alert">{error}</p>}
         <div className="dialog-actions"><Button className="secondary" onClick={() => setConfirmStop(false)}>Cancel</Button>
           <Button className="stop" disabled={disabled} onClick={async () => { if (await act('stop')) setConfirmStop(false) }}>Confirm cleanup</Button></div>

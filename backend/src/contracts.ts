@@ -15,15 +15,17 @@ export const defaults: Configuration = {
   machine: 'g2-standard-4', region: 'Singapore', minutes: 60,
   streaming: false, project: '', scenario: 'success',
 }
-export type Phase = 'idle' | 'review' | 'deploying' | 'fallback-cleanup' | 'installing' |
+export type Phase = 'idle' | 'review' | 'planning' | 'deploying' | 'fallback-cleanup' | 'installing' |
   'awaiting-setup' | 'ready' | 'cleaning' | 'clean' | 'cleanup-failed'
 export type Plan = { id: string; hash: string; text: string; approved: boolean }
 export type Activity = { at: number; text: string }
 export type Entry = {
   id: string; configuration: Configuration; region: Region; startedAt: number | null
-  endedAt: number; cost: number; outcome: 'completed' | 'deployment failed'; cleanup: 'verified'
+  endedAt: number; cost: number; outcome: 'completed' | 'deployment failed'; cleanup: 'verified'; mode?: 'simulation' | 'live'
 }
 export type Snapshot = {
+  mode?: 'simulation' | 'live'; notice?: string | null; instance?: string | null; cloudZone?: string | null
+  provisioning?: string; guest?: string; checks?: Record<string, boolean>
   phase: Phase; configuration: Configuration; revision: number; plan: Plan | null; region: Region
   startedAt: number | null; deadline: number | null; nextAt: number | null
   fallback: boolean; failedDeployment: boolean; cleanupAttempts: number

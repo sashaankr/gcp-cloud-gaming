@@ -75,7 +75,7 @@ function Get-GamingStatus($Context) {
     $result = [ordered]@{
         RunId = $Context.RunId; Zone = $Context.Candidate.zone; Instance = $Context.Candidate.name
         Infrastructure = $Context.Phase; GuestPhase = 'not-reported'; Step = ''; Checks = $null; TailscaleIPv4 = ''
-        ScheduledEndUtc = $null; StartupExitCode = $null
+        ScheduledEndUtc = $null; CloudStartedUtc = $null; CloudDeletionUtc = $null; StartupExitCode = $null
     }
     if ($Context.Manifest.gameDisk) {
         $disk = $Context.Manifest.gameDisk
@@ -93,6 +93,12 @@ function Get-GamingStatus($Context) {
     }
     $instance = ($raw -join [Environment]::NewLine) | ConvertFrom-Json
     $result.Infrastructure = $instance.status
+    if ($instance.lastStartTimestamp) { $result.CloudStartedUtc = ([DateTimeOffset]$instance.lastStartTimestamp).ToUniversalTime().ToString('o') }
+    if ($instance.scheduling.instanceTerminationAction -eq 'DELETE') {
+        $deadline = $instance.resourceStatus.scheduling.terminationTimestamp
+        if (!$deadline) { $deadline = $instance.scheduling.terminationTime }
+        if ($deadline) { $result.CloudDeletionUtc = ([DateTimeOffset]$deadline).ToUniversalTime().ToString('o') }
+    }
     if ($instance.status -ne 'RUNNING') { return [pscustomobject]$result }
     $guest = $null
     $attrs = & gcloud.cmd compute instances get-guest-attributes $Context.Candidate.name @scope '--query-path=gaming/status' 2>&1

@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { initial, Session } from './session.ts'
 import type { Snapshot } from './contracts.ts'
 
-export function openSession(path: string) {
+export function openSession(path: string, create: (snapshot: Snapshot, save: (snapshot: Snapshot) => void) => Session = (snapshot, save) => new Session(snapshot, save)) {
   let saved = initial()
   try {
     const stored = JSON.parse(readFileSync(path, 'utf8'))
@@ -14,7 +14,7 @@ export function openSession(path: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  return new Session(saved, (snapshot: Snapshot) => {
+  return create(saved, (snapshot: Snapshot) => {
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(`${path}.tmp`, JSON.stringify({ version: 1, snapshot }), { mode: 0o600 })
     renameSync(`${path}.tmp`, path)

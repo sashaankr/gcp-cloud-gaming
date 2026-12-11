@@ -1,6 +1,6 @@
 # GCP Cloud Gaming
 
-A local React dashboard for configuring, reviewing and simulating disposable Windows gaming PCs. The existing PowerShell and Terraform tooling remains available for separately approved infrastructure operations.
+A local React dashboard for disposable Windows gaming PCs. Simulation is the default. The optional live provider uses the existing PowerShell and Terraform workflows.
 
 ## Launch the offline dashboard
 
@@ -13,7 +13,9 @@ npm run dev
 
 Open [Cloud Gaming](http://127.0.0.1:4173). The app binds to that loopback address. Select **Start Gaming PC**, review the simulated plan and its SHA-256 hash, then approve it. Use **Settings → Simulation settings** to try capacity fallback or cleanup failures. Browser reloads and server restarts recover the session from local simulator data.
 
-This build simulates the whole lifecycle, including RDP and Moonlight. All displayed costs and deadlines are illustrative. The API has no cloud, Terraform or PowerShell integration.
+The default launch simulates the entire lifecycle, including RDP and Moonlight. Prices use the same versioned estimate inputs as the CLI. Session estimates exclude tax and unverified credits, and show potential network egress separately.
+
+Live mode requires a live-enabled launch, explicit mode selection, and separate approval of the exact saved batch. See the [first live test proposal](docs/live-review.md) and [runtime storage and recovery](docs/runtime.md).
 
 ## Repository layout
 

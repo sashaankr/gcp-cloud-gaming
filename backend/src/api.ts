@@ -3,6 +3,7 @@ import staticFiles from '@fastify/static'
 import { randomBytes } from 'node:crypto'
 import { scenarios } from './contracts.ts'
 import type { Configuration } from './contracts.ts'
+import type { LiveSession } from './live.ts'
 import { Conflict, Session } from './session.ts'
 
 const closedObject = (properties: Record<string, object>) => ({
@@ -23,7 +24,12 @@ const approvalSchema = closedObject({
 })
 const cookieName = 'gaming_local_session'
 
-export function createApi(session: Session, options: { port: number; dist?: string; clock?: () => number }) {
+export function createApi(simulation: Session, options: {
+  port: number; dist?: string; clock?: () => number; live?: LiveSession
+  initialMode?: 'simulation' | 'live'; saveMode?: (mode: 'simulation' | 'live') => void
+}) {
+  let session: Session = options.initialMode === 'live' && options.live ? options.live : simulation
+  const mode = () => session === simulation ? 'simulation' : 'live'
   const now = options.clock ?? Date.now
   const host = `127.0.0.1:${options.port}`
   const origin = `http://${host}`
@@ -80,7 +86,32 @@ export function createApi(session: Session, options: { port: number; dist?: stri
 
   app.get('/api/bootstrap', async (_req, reply) => {
     reply.header('Set-Cookie', `${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/api`)
-    return { csrf, mode: 'simulation' }
+    return { csrf, mode: mode(), liveEnabled: Boolean(options.live) }
+  })
+  app.post<{ Body: { mode: 'simulation' | 'live' } }>('/api/mode', {
+    schema: { body: closedObject({ mode: { enum: ['simulation', 'live'] } }) },
+  }, req => {
+    if (!options.live) throw new Conflict('Live integration has not been enabled for this server.')
+    if (req.body.mode === mode()) return session.state
+    if (!['idle', 'review', 'clean'].includes(session.state.phase) ||
+        (session === options.live && !options.live.switchable)) {
+      throw new Conflict('Mode is locked during active or unresolved work.')
+    }
+    session.discardReview()
+    options.saveMode?.(req.body.mode)
+    session = req.body.mode === 'live' ? options.live : simulation
+    session.tick(now())
+    publish()
+    return session.state
+  })
+  app.post<{ Body: { id: string; hash: string } }>('/api/review', { schema: { body: approvalSchema } }, async req => {
+    if (!options.live || session !== options.live) throw new Conflict('Local review is available only in live mode.')
+    await options.live.openReview(req.body.id, req.body.hash)
+    return session.state
+  })
+  app.get('/api/preflight', async () => {
+    if (!options.live || session !== options.live) throw new Conflict('Preflight is available only in live mode.')
+    return options.live.preflight()
   })
   app.get('/api/state', async () => {
     session.tick(now())
@@ -118,6 +149,10 @@ export function createApi(session: Session, options: { port: number; dist?: stri
   app.post<{ Body: { id: string; hash: string } }>('/api/approve', { schema: { body: approvalSchema } }, req => run(() => { session.approve(req.body.id, req.body.hash, now()) }))
   app.post('/api/stop', () => run(() => { session.stop(now()) }))
   app.post('/api/streaming/setup', () => run(() => { session.setup(now()) }))
+  app.post('/api/connect/credentials', () => run(() => {
+    if (!options.live || session !== options.live) throw new Conflict('Credential setup is available only in live mode.')
+    options.live.openCredentials()
+  }))
   app.post('/api/connect/rdp', () => run(() => { session.connect('rdp', now()) }))
   app.post('/api/connect/moonlight', () => run(() => { session.connect('moonlight', now()) }))
 
