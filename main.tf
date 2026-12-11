@@ -39,10 +39,14 @@ resource "google_compute_instance" "gaming" {
   tags         = [local.rdp_tag]
 
   metadata = var.configure_gaming ? {
-    enable-guest-attributes    = "TRUE"
-    serial-port-enable         = "FALSE"
-    gaming-streaming           = tostring(var.enable_streaming)
-    windows-startup-script-ps1 = file("${path.module}/guest/Initialize-GamingPC.ps1")
+    enable-guest-attributes = "TRUE"
+    serial-port-enable      = "FALSE"
+    gaming-streaming        = tostring(var.enable_streaming)
+    windows-startup-script-ps1 = replace(
+      file("${path.module}/guest/Initialize-GamingPC.ps1"),
+      "__CLOUD_GAMING_STREAM_HELPER__",
+      var.enable_streaming ? filebase64("${path.module}/guest/Complete-GamingStreaming.ps1") : ""
+    )
   } : null
 
   boot_disk {

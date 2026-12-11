@@ -46,6 +46,15 @@ $failed = $false
 try { Read-GamingGuestStatus @{variableValue='{"version":1,"phase":"unknown"}'} $now }
 catch { $failed = $true }
 Assert-Equal $failed $true 'Reject unsolicited guest status values'
+$launchStatus = @{ GuestPhase = 'awaiting-stream-test'; Checks = @{ ConsoleSession = $false; StreamFirewall = $true } }
+Assert-Equal (Test-GamingMoonlightLaunch $launchStatus) $false 'Launch must wait for console handoff'
+$launchStatus.Checks.ConsoleSession = $true
+Assert-Equal (Test-GamingMoonlightLaunch $launchStatus) $true 'Explicit launch can perform the pending stream test'
+$launchStatus.Checks.StreamFirewall = $false
+Assert-Equal (Test-GamingMoonlightLaunch $launchStatus) $false 'Launch must wait for the private stream firewall'
+$launchStatus.GuestPhase = 'telemetry-stale'
+$launchStatus.Checks.StreamFirewall = $true
+Assert-Equal (Test-GamingMoonlightLaunch $launchStatus) $false 'Launch requires fresh readiness'
 $moonlight = Get-GamingMoonlightArguments '100.64.1.2' '1920x1080' 60 20
 Assert-Equal ($moonlight -join ' ') '--resolution 1920x1080 --fps 60 --bitrate 20000 --game-optimization stream 100.64.1.2 Desktop' 'Moonlight stream arguments'
 $rates = @(Get-GamingCost g2-standard-4 60 0 0)

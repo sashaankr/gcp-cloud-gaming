@@ -36,7 +36,7 @@ if ($Moonlight) {
     & $tailscale.Source ping --c=3 $ip
     if ($LASTEXITCODE) { throw 'Tailscale could not reach the host.' }
     if ($Launch) {
-        if ($status.GuestPhase -ne 'ready') { throw 'Wait for console and encoder readiness before launching Moonlight.' }
+        if (!(Test-GamingMoonlightLaunch $status)) { throw 'Pair Moonlight and hand off to the console before launching.' }
         $client = (Get-Command Moonlight.exe -ErrorAction SilentlyContinue).Source
         if (!$client) { $client = Join-Path $env:ProgramFiles 'Moonlight Game Streaming\Moonlight.exe' }
         if (!(Test-Path -LiteralPath $client)) { throw 'Install Moonlight PC before using -Launch.' }

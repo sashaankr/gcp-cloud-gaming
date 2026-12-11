@@ -417,6 +417,10 @@ try {
         }
     }
     if ($state.streaming) {
+        Invoke-InstallStep 'streaming-helper' {
+            $helperBytes = [Convert]::FromBase64String('__CLOUD_GAMING_STREAM_HELPER__')
+            [IO.File]::WriteAllBytes((Join-Path $root 'Complete-GamingStreaming.ps1'), $helperBytes)
+        }
         Invoke-InstallStep 'tailscale' {
             if (!(Test-Path -LiteralPath $tailExe)) {
                 $url = 'https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi'
@@ -436,7 +440,7 @@ try {
             New-Item -ItemType Directory -Path $folder -Force | Out-Null
             @('encoder = nvenc', 'hevc_mode = 0', 'av1_mode = 0', 'upnp = disabled',
                 'origin_web_ui_allowed = pc', 'address_family = ipv4', 'dd_configuration_option = ensure_active',
-                'dd_resolution_option = auto', 'dd_refresh_rate_option = auto') |
+                'dd_resolution_option = auto', 'dd_refresh_rate_option = auto', 'install_steam_audio_drivers = disabled') |
                 Set-Content -LiteralPath (Join-Path $folder 'sunshine.conf') -Encoding ASCII
             Set-Service -Name SunshineService -StartupType Automatic
         }

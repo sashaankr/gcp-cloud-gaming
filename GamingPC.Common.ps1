@@ -156,3 +156,9 @@ function Get-GamingMoonlightArguments([string]$Ip, [string]$Resolution, [int]$Fp
     '--resolution', $Resolution, '--fps', "$Fps", '--bitrate', "$($BitrateMbps * 1000)",
         '--game-optimization', 'stream', $Ip, 'Desktop'
 }
+
+function Test-GamingMoonlightLaunch($Status) {
+    return $Status.GuestPhase -eq 'ready' -or
+        ($Status.GuestPhase -eq 'awaiting-stream-test' -and
+            $Status.Checks.ConsoleSession -and $Status.Checks.StreamFirewall)
+}
