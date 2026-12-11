@@ -52,3 +52,7 @@ terraform -chdir=terraform validate
 terraform -chdir=terraform/game-disk init -backend=false
 terraform -chdir=terraform/game-disk validate
 ```
+
+## Project continuity
+
+Start with [AGENTS.md](AGENTS.md) for the repository handoff, safety requirements and milestone update convention.

@@ -1,0 +1,13 @@
+# Architectural decisions
+
+| Decision | Rationale and consequence |
+| --- | --- |
+| Standard G2 with L4 RTX Virtual Workstation, Singapore first | T4 capacity was inconsistent and the Spot test was preempted within seconds. Standard L4 worked live through the CLI. Taiwan is a bounded fallback only where it is in the explicitly reviewed batch. |
+| Keep Terraform and PowerShell as the deployment engine | The CLI already validates saved plans, serializes operations, handles confirmed capacity failure and verifies cleanup. The typed dashboard bridge reuses those safeguards. |
+| Use React and loopback Fastify for the active dashboard | The WPF simulator proved the workflow. The browser monorepo fits ongoing frontend development and keeps orchestration local. WPF remains a tested reference. [Architecture](architecture.md) |
+| Keep simulation separate and enabled by default | Screens and failure handling can be exercised without touching Google Cloud. Live mode is opt-in and exact-plan approval is a separate step. |
+| Use two independent cleanup controls | Google Cloud enforces the VM deletion limit. The local monitor handles verified teardown of remaining disposable resources. The UI uses the reported cloud deadline when available. |
+| Keep IAP RDP as the default and Moonlight optional | IAP supports bootstrap access and recovery. Streaming adds private Tailscale connectivity, interactive pairing and a console handoff. Credentials stay in trusted local processes. |
+| Keep disposable storage as the default | NVMe identity verification and file retention worked, but Epic's recovery did not avoid a download. A retained disk adds cost, zonal coupling and recovery work. The protected opt-in implementation remains available. |
+| Keep virtual audio installation and Epic Preview out of bootstrap | Manual VB-CABLE playback worked, while unattended setup and endpoint routing on the Server image remain unverified. The official Legacy MSI remains the tested Epic deployment channel. [Phase 5 investigations](operations.md#phase-5-code-only-findings) |
+| Store runtime and recovery material outside Git | Restricted LocalAppData lets the CLI, backend and monitor share state. Historical plans are archived away from the active runner. [Runtime and rollback](runtime.md) |

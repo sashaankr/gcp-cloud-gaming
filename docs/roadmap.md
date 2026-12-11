@@ -1,0 +1,17 @@
+# Roadmap
+
+| Phase | Status | Outcome and follow-up |
+| --- | --- | --- |
+| 1 | Complete | T4 allocation was unreliable across Standard attempts, and the Spot VM was preempted almost immediately. Standard L4 became the working profile. The bounded fallback and verified teardown workflows were established. |
+| 2 | Complete | Automated Windows provisioning and IAP RDP. A Windows PowerShell 5.1 atomic state-write failure led to an in-place bootstrap fix and execution regression tests. |
+| 3 | Complete | Proved private Sunshine and Moonlight streaming over Tailscale with console handoff. Pairing errors, display mismatch and missing console audio informed the next phases. |
+| 4 | Complete | Added enrollment, pairing and console helpers. Verified smooth audible gameplay after manual audio setup. Guest display mode, unattended VB-CABLE setup and automatic tailnet cleanup remained open. |
+| 5 | Complete | Code and research pass for console handoff without SESSIONNAME, signed VB-CABLE review, Epic installer channel identification and first-stream diagnostics. |
+| 6 | Closed | Proved retained NVMe storage survived two disposable RDP sessions. Epic redownloaded the game, so the disk was retired and its deletion verified. The opt-in capability remains. |
+| 7 | Complete | Tested a WPF simulator, then moved active development to a React local dashboard. Preserved WPF under legacy and reorganized the existing repository. |
+| 7.4 | Complete | Centralized runtime and recovery storage, aligned estimates and implemented the live provider. Offline regressions passed. |
+| 7.5 | Pending separate approval | First end-to-end live test through the dashboard. Review exact plans and estimated costs, then validate the approved run and teardown. [Live test proposal](live-review.md) |
+
+[CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
+
+Later work depends on live findings. Automated virtual audio setup needs a clean-image installation and playback test. Reusable images remain an investigation and would need separate approval for cloud creation and storage. Revisit persistent game storage only for a workload with demonstrated reuse value.

@@ -1,0 +1,28 @@
+# Changelog
+
+## Project continuity
+
+- Added a repository handoff, milestone roadmap and decision record. Defined the validation and documentation convention for closing milestones.
+
+## Phase 7.4
+
+- Centralized local runtime data and archived historical state and plans with verified checksums. Refined simulation labeling, layout and shared pricing.
+- Added the opt-in live PowerShell provider. The first dashboard-driven cloud deployment remains pending.
+
+## Phase 7
+
+- Tested the WPF simulator and preserved it as a legacy reference.
+- Built the React simulator and reorganized the existing repository as a monorepo.
+
+## Phases 5–6
+
+- Improved console handoff and documented VB-CABLE and Epic launcher findings.
+- Verified optional NVMe game storage across two sessions. Retired the experiment after Epic redownloaded the game and verified deletion of the retained disk.
+
+## Phases 1–4
+
+- Established the Windows gaming Terraform workflow, bounded fallback and one-hour teardown. Proved the Standard L4 profile.
+- Automated guest bootstrap and fixed Windows PowerShell 5.1 state replacement and readiness reporting.
+- Proved private Moonlight streaming and confirmed audible gameplay after manual VB-CABLE setup.
+
+[Detailed phase history](docs/roadmap.md) · [Current verification status](docs/project-status.md)
