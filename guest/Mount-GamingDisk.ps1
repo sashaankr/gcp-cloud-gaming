@@ -1,6 +1,46 @@
 #Requires -Version 5.1
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
-param([switch]$InitializeEmpty, [switch]$LibraryOnly)
+param([ValidatePattern('^[0-9]+$')][string]$ExpectedDiskId, [switch]$InitializeEmpty, [switch]$LibraryOnly)
+
+function ConvertTo-GamingNamespaceId($Value) {
+    if ($Value -is [double] -or $Value -is [single] -or [string]$Value -cnotmatch '^[0-9]+$') {
+        throw 'Disk namespace ID is missing or cannot be read losslessly.'
+    }
+    $number = [uint64]0
+    if (![uint64]::TryParse([string]$Value, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or $number -eq 0) {
+        throw 'Disk namespace ID is outside the unsigned 64-bit range.'
+    }
+    return $number
+}
+
+function Get-GamingApprovedDisk($Metadata, $WindowsDisks, [string]$ApprovedId) {
+    $devices = $Metadata
+    if ($Metadata -is [System.Collections.IDictionary] -and $Metadata.Contains('value')) {
+        $devices = $Metadata['value']
+    } elseif ($Metadata -isnot [array] -and $Metadata.PSObject.Properties['value']) {
+        $devices = $Metadata.value
+    }
+    $alias = @($devices | Where-Object { $_.deviceName -ceq 'cg-game-library' })
+    if ($alias.Count -ne 1 -or $alias[0].index -le 0 -or $alias[0].mode -ne 'READ_WRITE') {
+        throw 'Could not identify a unique approved attachment in Compute Engine metadata.'
+    }
+    $device = $alias[0]
+    if ($device.interface -eq 'NVME') {
+        if (!$ApprovedId) { throw 'Supply the approved numeric disk ID with -ExpectedDiskId for NVMe.' }
+        $approved = ConvertTo-GamingNamespaceId $ApprovedId
+        $namespace = ConvertTo-GamingNamespaceId $device.nvmeNamespaceIdentifier
+        if ($namespace -ne $approved) { throw 'The NVMe namespace ID does not match the approved numeric disk ID.' }
+        # G2 exposes the 64-bit namespace value followed by 64 zero bits in the Windows EUI.
+        $eui = 'eui.' + $namespace.ToString('X16', [Globalization.CultureInfo]::InvariantCulture) + '0000000000000000'
+        $matches = @($WindowsDisks | Where-Object { $_.BusType -eq 'NVMe' -and $_.UniqueId -ieq $eui })
+    } else {
+        $matches = @($WindowsDisks | Where-Object {
+            $_.BusType -ne 'NVMe' -and $_.SerialNumber -and $_.SerialNumber.Trim() -ceq 'cg-game-library'
+        })
+    }
+    if ($matches.Count -ne 1) { throw 'Windows did not expose one exact device identity match. No disk was changed.' }
+    return $matches[0]
+}
 
 function Get-GamingDiskMountAction($Disk, $Partitions, [bool]$Initialize) {
     if (!$Disk -or $Disk.IsBoot -or $Disk.IsSystem -or $Disk.IsOffline -or $Disk.IsReadOnly -or $Disk.Size -ne 20GB) {
@@ -25,11 +65,7 @@ $headers = @{ 'Metadata-Flavor' = 'Google' }
 $name = Invoke-RestMethod "$metadata/attributes/gaming-game-disk" -Headers $headers -TimeoutSec 5
 if ($name -cnotmatch '^gcp-cloud-gaming-library-[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$') { throw 'No approved game disk in instance metadata.' }
 $devices = Invoke-RestMethod "$metadata/disks/?recursive=true" -Headers $headers -TimeoutSec 5
-$expected = @($devices | Where-Object { $_.deviceName -ceq 'cg-game-library' -and $_.index -gt 0 -and $_.mode -eq 'READ_WRITE' })
-if ($expected.Count -ne 1) { throw 'Could not identify a unique approved attachment in Compute Engine metadata.' }
-$matchesBySerial = @(Get-Disk | Where-Object { $_.SerialNumber -and $_.SerialNumber.Trim() -ceq 'cg-game-library' })
-if ($matchesBySerial.Count -ne 1) { throw 'Windows did not expose one exact device serial match. No disk was changed.' }
-$disk = $matchesBySerial[0]
+$disk = Get-GamingApprovedDisk $devices (Get-Disk) $ExpectedDiskId
 $partitions = if ($disk.PartitionStyle -ne 'RAW') { @(Get-Partition -DiskNumber $disk.Number) }
 $action = Get-GamingDiskMountAction $disk @($partitions | Where-Object { $_ }) $InitializeEmpty
 $occupied = Get-Partition -DriveLetter G -ErrorAction SilentlyContinue
@@ -61,32 +97,53 @@ public static class GamingZeroDisk {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern SafeFileHandle CreateFile(string path, uint access, uint share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
-    public static bool IsBlank(int number, long size) {
+    public static bool IsBlank(int number, long size, Action<long> progress) {
         using (var handle = CreateFile(@"\\.\PhysicalDrive" + number, 0x80000000, 3,
                    IntPtr.Zero, 3, 0, IntPtr.Zero)) {
             if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
             using (var stream = new FileStream(handle, FileAccess.Read, 1024 * 1024)) {
-                return IsBlankStream(stream, size);
+                return IsBlankStream(stream, size, progress);
             }
         }
     }
-    public static bool IsBlankStream(Stream stream, long size) {
+    public static bool IsBlankStream(Stream stream, long size, Action<long> progress = null) {
         var bytes = new byte[1024 * 1024];
         var words = new ulong[bytes.Length / sizeof(ulong)];
-        while (size > 0) {
-            int count = stream.Read(bytes, 0, (int)Math.Min(size, bytes.Length));
+        long remaining = size;
+        long interval = Math.Max(1, size / 100);
+        long lastReported = 0;
+        while (remaining > 0) {
+            int count = stream.Read(bytes, 0, (int)Math.Min(remaining, bytes.Length));
             if (count == 0 || count % sizeof(ulong) != 0) return false;
             Buffer.BlockCopy(bytes, 0, words, 0, count);
             for (int i = 0; i < count / sizeof(ulong); i++)
                 if (words[i] != 0) return false;
-            size -= count;
+            remaining -= count;
+            long scanned = size - remaining;
+            if (progress != null && (remaining == 0 || scanned - lastReported >= interval)) {
+                progress(scanned);
+                lastReported = scanned;
+            }
         }
         return true;
     }
 }
 "@
 }
-if (![GamingZeroDisk]::IsBlank($disk.Number, $disk.Size)) { throw 'Blank disk verification failed. No disk was initialized.' }
+$activity = 'Checking the retained disk for nonzero data'
+$diskSize = [long]$disk.Size
+$progress = [Action[long]]{
+    param([long]$Scanned)
+    $percent = [int][Math]::Floor(100.0 * $Scanned / $diskSize)
+    Write-Progress -Activity $activity -PercentComplete $percent -Status ('{0:N1} of {1:N1} GiB checked' -f ($Scanned / 1GB), ($diskSize / 1GB))
+}
+try {
+    if (![GamingZeroDisk]::IsBlank($disk.Number, $diskSize, $progress)) {
+        throw 'Blank disk verification failed. No disk was initialized.'
+    }
+} finally {
+    Write-Progress -Activity $activity -Completed
+}
 $fresh = Get-Disk -Number $disk.Number
 if ($fresh.UniqueId -cne $disk.UniqueId -or $fresh.SerialNumber -cne $disk.SerialNumber -or
     (Get-GamingDiskMountAction $fresh @() $true) -ne 'initialize') {

@@ -39,6 +39,30 @@ try {
             try { & $Action } catch { return }
             throw 'Unsafe mount passed validation.'
         }
+        $gameId = '6346856502731866284'
+        $boot = @{ Number=0; BusType='NVMe'; UniqueId='eui.6B1D8F5BB5B67EFE0000000000000000'; IsBoot=$true }
+        $game = @{ Number=1; BusType='NVMe'; UniqueId='eui.5814905CB5B600AC0000000000000000';
+            SerialNumber='5814_905C_B5B6_00AC_0000_0000_0000_0000.' }
+        $entry = @{deviceName='cg-game-library';index=1;mode='READ_WRITE';interface='NVME';nvmeNamespaceIdentifier=$gameId}
+        $metadata = [pscustomobject]@{ value=@(@{deviceName='persistent-disk-0';index=0;mode='READ_WRITE';
+            interface='NVME';nvmeNamespaceIdentifier='7718482960436330238'},$entry) }
+        if ((Get-GamingApprovedDisk $metadata @($boot,$game) $gameId).Number -ne 1) { throw 'Observed NVMe disk did not resolve.' }
+        if ((Get-GamingApprovedDisk $metadata.value @($boot,$game) $gameId).Number -ne 1) { throw 'Unwrapped metadata array did not resolve.' }
+        $entry.nvmeNamespaceIdentifier = [int64]6346856502731866284
+        if ((Get-GamingApprovedDisk $metadata @($boot,$game) $gameId).Number -ne 1) { throw 'Exact JSON integer mapping did not resolve.' }
+        Assert-Rejected { Get-GamingApprovedDisk $metadata @($boot,$game) '7718482960436330238' }
+        Assert-Rejected { Get-GamingApprovedDisk $metadata @($game,$game) $gameId }
+        Assert-Rejected { Get-GamingApprovedDisk @($entry,$entry) @($game) $gameId }
+        Assert-Rejected { Get-GamingApprovedDisk $metadata @($game) '' }
+        $game.UniqueId = 'eui.5814905CB5B600AC0000000000000001'
+        Assert-Rejected { Get-GamingApprovedDisk $metadata @($game) $gameId }
+        $entry.nvmeNamespaceIdentifier = [double]6346856502731866284
+        Assert-Rejected { Get-GamingApprovedDisk $metadata @($game) $gameId }
+        if ((ConvertTo-GamingNamespaceId '18446744073709551615').ToString('X16') -cne 'FFFFFFFFFFFFFFFF') { throw 'UInt64 boundary lost precision.' }
+        Assert-Rejected { ConvertTo-GamingNamespaceId '18446744073709551616' }
+        $scsi = @{ Number=3; BusType='SCSI'; SerialNumber='cg-game-library ' }
+        $entry.interface = 'SCSI'
+        if ((Get-GamingApprovedDisk @($entry) @($game,$scsi) '').Number -ne 3) { throw 'Exact non-NVMe serial mapping regressed.' }
         Assert-Rejected { Get-GamingDiskMountAction $disk @() $false }
         $disk.IsBoot = $true
         Assert-Rejected { Get-GamingDiskMountAction $disk @() $true }
@@ -53,9 +77,14 @@ try {
         if (!$code.Success) { throw 'Raw scanner source missing.' }
         Add-Type -TypeDefinition $code.Groups[1].Value
         $bytes = New-Object byte[] (2MB)
-        if (![GamingZeroDisk]::IsBlankStream([IO.MemoryStream]::new($bytes), $bytes.Length)) { throw 'Zero media was rejected.' }
+        $updates = New-Object 'System.Collections.Generic.List[long]'
+        $progress = [Action[long]]{ param([long]$scanned) $updates.Add($scanned) }
+        if (![GamingZeroDisk]::IsBlankStream([IO.MemoryStream]::new($bytes), $bytes.Length, $progress)) { throw 'Zero media was rejected.' }
+        if (($updates -join ',') -ne '1048576,2097152') { throw 'Scan progress did not advance to the full length.' }
         $bytes[$bytes.Length-1] = 1
-        if ([GamingZeroDisk]::IsBlankStream([IO.MemoryStream]::new($bytes), $bytes.Length)) { throw 'Scanner missed the last byte.' }
+        $updates.Clear()
+        if ([GamingZeroDisk]::IsBlankStream([IO.MemoryStream]::new($bytes), $bytes.Length, $progress)) { throw 'Scanner missed the last byte.' }
+        if (($updates -join ',') -ne '1048576') { throw 'Scan reported completion despite nonzero data.' }
         if ([GamingZeroDisk]::IsBlankStream([IO.MemoryStream]::new((New-Object byte[] 8)), 16)) { throw 'Short read passed.' }
         'PASS: Windows PowerShell 5.1 rejects unknown layouts and detects nonzero data at the end of media.'
         exit 0

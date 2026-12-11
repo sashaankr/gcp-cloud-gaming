@@ -70,3 +70,25 @@ run "reject_wrong_zone" {
 
   expect_failures = [google_compute_instance.gaming]
 }
+
+run "retained_disk_rdp_only" {
+  command = plan
+
+  variables {
+    game_disk        = "gcp-cloud-gaming-library-fixture"
+    enable_streaming = false
+  }
+
+  assert {
+    condition     = google_compute_instance.gaming.metadata["gaming-streaming"] == "false"
+    error_message = "An RDP-only session must skip streaming installation and authentication."
+  }
+
+  assert {
+    condition = (
+      strcontains(google_compute_instance.gaming.metadata["windows-startup-script-ps1"], filebase64("guest/Mount-GamingDisk.ps1")) &&
+      !strcontains(google_compute_instance.gaming.metadata["windows-startup-script-ps1"], filebase64("guest/Complete-GamingStreaming.ps1"))
+    )
+    error_message = "An RDP-only library session must deliver the disk helper without the streaming helper."
+  }
+}
