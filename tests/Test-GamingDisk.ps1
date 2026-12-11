@@ -84,6 +84,14 @@ $blocked = & terraform "-chdir=$temp" plan -destroy -no-color 2>&1
 if (!$LASTEXITCODE -or ($blocked -join ' ') -notmatch 'Instance cannot be destroyed') { throw 'Canonical destroy did not fail closed.' }
 & terraform "-chdir=$stage" plan -destroy -no-color "-state=$temp/terraform.tfstate" "-out=$temp/approved.tfplan" | Out-Null
 if ($LASTEXITCODE) { throw 'Isolated local destroy planning failed.' }
+$updated = $fixture.Replace('  lifecycle', '  input = "state changed"' + [Environment]::NewLine + '  lifecycle')
+Set-Content -LiteralPath (Join-Path $temp 'main.tf') -Value $updated
+& terraform "-chdir=$temp" apply -auto-approve -no-color | Out-Null
+if ($LASTEXITCODE) { throw 'Could not advance the local state serial.' }
+$stale = & terraform "-chdir=$temp" apply -no-color approved.tfplan 2>&1
+if (!$LASTEXITCODE -or ($stale -join ' ') -notmatch 'Saved plan is stale') { throw 'Terraform accepted a stale state serial.' }
+& terraform "-chdir=$stage" plan -destroy -no-color "-state=$temp/terraform.tfstate" "-out=$temp/approved.tfplan" | Out-Null
+if ($LASTEXITCODE) { throw 'Could not refresh the local fixture destroy plan.' }
 & terraform "-chdir=$temp" apply -no-color approved.tfplan | Out-Null
 if ($LASTEXITCODE) { throw 'The approved local destroy plan failed.' }
 $remaining = & terraform "-chdir=$temp" state list
