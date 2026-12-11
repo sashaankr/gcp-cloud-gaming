@@ -247,3 +247,5 @@ On December 11, 2026, the Singapore-only run applied the reviewed Standard G2 pl
 The preliminary headless probe stayed pending while the client had a working stream. The explicit Moonlight launcher now permits the first stream attempt after the console handoff and private stream firewall are verified. The existing tailnet peer and freshness checks still apply. The client's negotiated video format and audio channel count do not independently verify the Windows desktop mode or audible playback.
 
 Compute Engine enforced the original 3,600-second limit. The cleanup monitor verified teardown at 12:14 p.m. IST, with empty Terraform state. The exact Tailscale peer was offline immediately after teardown. Tailscale documents a normal 30–60 minute inactivity window for automatic removal of ephemeral devices. [Tailscale ephemeral nodes](https://tailscale.com/docs/features/ephemeral-nodes)
+
+The operator removed the Tailscale device manually. The controller confirmed it was absent from the tailnet at 12:48 p.m. IST. This run did not validate automatic ephemeral node removal.
