@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.7 live closeout
+
+- Verified terminal-free credential generation, RDP, restart recovery, complete dashboard teardown and encrypted credential removal. Confirmed the final estimate uses cloud VM deletion time. [Live results](docs/phase-7.7-result.md)
+
 ## Phase 7.7 preparation
 
 - Recorded operator acceptance of the Phase 7.6 simulation and defined the terminal-free live acceptance checks. Deployment still requires separate approval.

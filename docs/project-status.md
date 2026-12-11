@@ -20,4 +20,4 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 
 ## Next checkpoint
 
-Phase 7.6 is finalized after operator acceptance in simulation. Phase 7.7 prepares the first terminal-free live credentials test. Generate a new Singapore-first, 60-minute RDP-only batch with Taiwan as the reviewed fallback, then stop for explicit approval. [Phase 7.7 acceptance checklist](phase-7.7-validation.md)
+Phase 7.7 is closed. The live dashboard provisioned the Singapore VM, generated one Windows credential without a terminal prompt, preserved the credential and RDP connection across backend restart, and verified teardown and credential removal. Session history agreed with the VM-deletion-based US$0.32 infrastructure estimate. No new deployment is approved. [Phase 7.7 evidence](phase-7.7-result.md)
