@@ -215,7 +215,7 @@ export class LiveSession extends Session {
       const start = timestamp(v.startUtc)
       const deadline = timestamp(v.endUtc)
       if (start !== null) s.startedAt = start
-      if (deadline !== null) s.deadline = deadline
+      if (deadline !== null || provisioning === 'RUNNING') s.deadline = deadline
       if (clean(v.journal)) {
         const at = Date.now()
         const outcome = s.startedAt === null ? 'deployment failed' : 'completed'

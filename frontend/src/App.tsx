@@ -53,7 +53,7 @@ export function App() {
       </aside>
       <main>
         <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div>
-          <span className="badge"><i className={online ? '' : 'offline'}/>{online ? (live ? 'Live Google Cloud' : 'Simulation only · Online') : 'Reconnecting'}</span>
+          <span className={live ? "badge badge-live" : "badge"}><i className={online ? '' : 'offline'}/>{live ? (online ? 'LIVE · Google Cloud' : 'LIVE · Reconnecting') : online ? 'Simulation only · Online' : 'Reconnecting'}</span>
         </header>
         <div className="content">
           {(error || s?.notice) && <div className="error-banner" role="alert">{error || s?.notice}</div>}

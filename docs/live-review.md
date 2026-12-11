@@ -5,7 +5,7 @@ The default server runs the simulator. The live adapter is implemented and has b
 ## Prepare the review
 
 1. Confirm Google Cloud CLI sign-in and the intended project in a trusted local terminal. Verify quota and region SKU availability. Refresh the estimate inputs before approving any run. The versioned pricing data comes from the previous CLI infrastructure estimates and is not a billing feed.
-2. Close the simulation server. Run `npm run build`, then `node backend/src/server.ts --enable-live`. Open the loopback dashboard and explicitly select **Live mode** in Settings. An existing live-mode choice is restored when the live-enabled server restarts.
+2. Close the simulation server. Run `npm run build`, then `node backend/src/server.ts --enable-live`. Open the loopback dashboard and explicitly select **Live mode** in Settings. Fresh startup defaults to simulation. A live-enabled restart recovers unfinished live sessions or unresolved journals.
 3. Enter the project ID and run **Check prerequisites**. Select Standard, Singapore, 60 minutes, RDP Only and disposable storage. A generated Singapore-first batch may include Taiwan as fallback. Review both candidate scopes and estimates before deciding whether both are acceptable.
 4. Open the full plan in trusted local Notepad. Compare its manifest and candidate hashes with the browser review. Record the run ID, both zones, resource scope, duration, saved binary hashes, manifest hash and quoted rates. Stop here for separate explicit approval of that batch.
 

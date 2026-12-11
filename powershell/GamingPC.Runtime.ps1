@@ -13,14 +13,28 @@ function Initialize-GamingRuntime {
         throw 'The gaming runtime root cannot be a reparse point.'
     }
     if ($IsWindows -and !$env:CLOUD_GAMING_RUNTIME_ROOT) {
-        $acl = [Security.AccessControl.DirectorySecurity]::new()
+        $allowed = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18') | Select-Object -Unique
+        $directory = [IO.DirectoryInfo]::new($root)
+        $acl = [IO.FileSystemAclExtensions]::GetAccessControl($directory, [Security.AccessControl.AccessControlSections]::Access)
+        $rules = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+        $full = [Security.AccessControl.FileSystemRights]::FullControl
+        $inherit = [Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'
+        if ($acl.AreAccessRulesProtected -and $rules.Count -eq $allowed.Count -and
+            @($rules | Where-Object {
+                $_.IdentityReference.Value -notin $allowed -or $_.IsInherited -or
+                $_.AccessControlType -ne 'Allow' -or $_.FileSystemRights -ne $full -or
+                $_.InheritanceFlags -ne $inherit -or $_.PropagationFlags -ne 'None'
+            }).Count -eq 0 -and @($rules.IdentityReference.Value | Select-Object -Unique).Count -eq $allowed.Count) {
+            return $root
+        }
         $acl.SetAccessRuleProtection($true, $false)
-        foreach ($sid in [Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18') {
+        foreach ($rule in $acl.GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])) { $acl.RemoveAccessRuleSpecific($rule) }
+        foreach ($sid in $allowed) {
             $identity = [Security.Principal.SecurityIdentifier]::new($sid)
             $rule = [Security.AccessControl.FileSystemAccessRule]::new($identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
             $acl.AddAccessRule($rule)
         }
-        Set-Acl -LiteralPath $root -AclObject $acl
+        [IO.FileSystemAclExtensions]::SetAccessControl($directory, $acl)
     }
     $root
 }

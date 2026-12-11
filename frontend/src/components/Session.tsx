@@ -34,7 +34,9 @@ export function CurrentSession({ s, disabled, connect, stop }: Props) {
     {pending && <div className="progress" aria-label={phaseLabels[s.phase]} role="progressbar"><span/></div>}
     {s.plan?.approved && <p className="muted">{s.configuration.machine} · {s.cloudZone ?? zone(s.region)} · Run {s.plan.id}{s.instance && <> · {s.instance}</>}</p>}
     {remaining && <div className="countdown"><span><FiClock/> {live ? 'Cloud deletion deadline' : 'Simulated deletion deadline'}</span><strong>{timeLeft(s.deadline, now)}</strong><span>{usd(accrued)} estimated accrued</span></div>}
-    {live && running && !s.deadline && <p className="muted">Cloud deletion timestamp unavailable.</p>}
+    {live && s.plan?.approved && s.phase !== 'clean' && s.deadline === null && <p className="muted">Cloud deletion timestamp unavailable.</p>}
+    {live && s.provisioning === 'VM_ABSENT_CLEANUP_PENDING' && s.phase !== 'clean' &&
+      <p className="danger" role="status">VM absent. Complete infrastructure cleanup is still unverified.</p>}
     {running && <>
       <ul className="checks">
         {[['NVIDIA L4 and WDDM', 'WDDM'], ['RTX Workstation license', 'VwsLicensed'], ['Epic Games Launcher', 'Epic'], ['Windows Audio', 'AudioServices']].map(([item, key]) => {

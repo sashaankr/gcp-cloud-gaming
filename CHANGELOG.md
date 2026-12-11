@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.5 preparation
+
+- Added safe startup recovery, clearer live and cleanup indicators, and DACL-only runtime initialization. Prepared the first dashboard plans and stopped at the approval checkpoint.
+
 ## Project continuity
 
 - Added a repository handoff, milestone roadmap and decision record. Defined the validation and documentation convention for closing milestones.

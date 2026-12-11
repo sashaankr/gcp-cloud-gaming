@@ -161,3 +161,4 @@ dialog pre { overflow: auto; max-height: 235px; background: #0f1720; color: #c7e
 
 }
 @media (prefers-reduced-motion: reduce) { .progress span { animation: none; } }
+.badge-live { background: #442820; color: #ffddcb; border-color: #c27757; font-weight: 700; }
