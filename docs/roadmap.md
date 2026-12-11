@@ -13,6 +13,7 @@
 | 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. LLive results](phase-7.5-result.md) |
 
 | 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. LOffline results](phase-7.6-result.md) |
+| 7.7 | Closed | Verified terminal-free Windows credentials, refresh and restart recovery, RDP, dashboard teardown, credential removal and runtime estimate. [Live results](phase-7.7-result.md) |
 
 LCLI milestones and investigation notes](operations.md) · LCurrent handoff and evidence](project-status.md)
 
