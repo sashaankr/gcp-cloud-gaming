@@ -46,6 +46,8 @@ $failed = $false
 try { Read-GamingGuestStatus @{variableValue='{"version":1,"phase":"unknown"}'} $now }
 catch { $failed = $true }
 Assert-Equal $failed $true 'Reject unsolicited guest status values'
+$moonlight = Get-GamingMoonlightArguments '100.64.1.2' '1920x1080' 60 20
+Assert-Equal ($moonlight -join ' ') '--resolution 1920x1080 --fps 60 --bitrate 20000 --game-optimization stream 100.64.1.2 Desktop' 'Moonlight stream arguments'
 $rates = @(Get-GamingCost g2-standard-4 60 0 0)
 Assert-Equal $rates[0].TotalUsd 1.2761 'Singapore list-price model'
 Assert-Equal $rates[1].TotalUsd 1.2211 'Taiwan list-price model'
@@ -93,6 +95,19 @@ try {
         }
         if (!(Test-GamingConsoleSession { cmd.exe /c 'echo gamer console 2 Active' })) {
             throw 'An active console session failed the console check.'
+        }
+        & {
+            $audioState = 1
+            $audioName = 'Speakers'
+            function Get-ChildItem { [CmdletBinding()] param($LiteralPath) [pscustomobject]@{ PSPath = 'HKLM:\fixture' } }
+            function Get-ItemPropertyValue { [CmdletBinding()] param($LiteralPath, $Name) $audioState }
+            function Get-ItemProperty { [CmdletBinding()] param($LiteralPath) @{ '{a45c254e-df1c-4efd-8020-67d146a850e0},14' = $audioName } }
+            if (!(Test-GamingRenderEndpoint)) { throw 'Active speakers were not detected.' }
+            $audioName = 'Remote Audio'
+            if (Test-GamingRenderEndpoint) { throw 'RDP audio passed the console endpoint check.' }
+            $audioName = 'Speakers'
+            $audioState = 4
+            if (Test-GamingRenderEndpoint) { throw 'Unavailable speakers passed the endpoint check.' }
         }
         'PASS: Windows PowerShell 5.1 handled native stderr and distinguished RDP from console.'
         'PASS: Windows PowerShell 5.1 ran audio configuration, idempotency, and readiness checks with simulated services.'

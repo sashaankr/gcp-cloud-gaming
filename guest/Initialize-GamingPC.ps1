@@ -94,6 +94,21 @@ function Test-GamingConsoleSession([scriptblock]$Query = { quser.exe }) {
         ($sessions -notmatch '(?im)\brdp-tcp#\d+\s+\d+\s+Active\b')
 }
 
+function Test-GamingRenderEndpoint {
+    $render = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render'
+    foreach ($endpoint in Get-ChildItem -LiteralPath $render -ErrorAction SilentlyContinue) {
+        $state = Get-ItemPropertyValue -LiteralPath $endpoint.PSPath -Name DeviceState -ErrorAction SilentlyContinue
+        if ($state -ne 1) { continue }
+        $properties = Get-ItemProperty -LiteralPath (Join-Path $endpoint.PSPath 'Properties') -ErrorAction SilentlyContinue
+        # PKEY_Device_FriendlyName and PKEY_Device_DeviceDesc.
+        $names = $properties.'{a45c254e-df1c-4efd-8020-67d146a850e0},14', $properties.'{a45c254e-df1c-4efd-8020-67d146a850e0},2'
+        if (($names -join ' ').Trim() -and ($names -join ' ') -notmatch '(?i)remote audio|remote desktop|rdp audio') {
+            return $true
+        }
+    }
+    return $false
+}
+
 if ($LibraryOnly) { return }
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -270,6 +285,7 @@ function Publish-Readiness([bool]$Streaming) {
         AudioServices = Test-GamingAudioServices
         Runtimes = (Test-VcRuntime x64) -and (Test-VcRuntime x86) -and (Test-DirectXRuntime)
         SunshineService = $null; Tailscale = $null; StreamFirewall = $null; HeadlessProbe = $null
+        ConsoleSession = $null; ConsoleAudioEndpoint = $null
     }
     $tailIp = ''
     if ($Streaming) {
@@ -280,7 +296,9 @@ function Publish-Readiness([bool]$Streaming) {
         $sunLog = Join-Path $sunshine 'config\sunshine.log'
         $logs = (Get-Content -LiteralPath $sunLog -Tail 250 -ErrorAction SilentlyContinue) -join [Environment]::NewLine
         # Preliminary probe. Moonlight Desktop streaming with RDP disconnected is the end-to-end test.
-        $checks.HeadlessProbe = (Test-GamingConsoleSession) -and
+        $checks.ConsoleSession = Test-GamingConsoleSession
+        if ($checks.ConsoleSession) { $checks.ConsoleAudioEndpoint = Test-GamingRenderEndpoint }
+        $checks.HeadlessProbe = $checks.ConsoleSession -and
             $gpu -match ',\s*Enabled\s*$' -and $logs -match '(?i)Found H\.264 encoder: h264_nvenc' -and
             $logs -notmatch '(?i)Unable to find (?:a )?(?:display|working encoder)|No display'
     }
@@ -417,7 +435,8 @@ try {
             $folder = Join-Path $sunshine 'config'
             New-Item -ItemType Directory -Path $folder -Force | Out-Null
             @('encoder = nvenc', 'hevc_mode = 0', 'av1_mode = 0', 'upnp = disabled',
-                'origin_web_ui_allowed = pc', 'address_family = ipv4') |
+                'origin_web_ui_allowed = pc', 'address_family = ipv4', 'dd_configuration_option = ensure_active',
+                'dd_resolution_option = auto', 'dd_refresh_rate_option = auto') |
                 Set-Content -LiteralPath (Join-Path $folder 'sunshine.conf') -Encoding ASCII
             Set-Service -Name SunshineService -StartupType Automatic
         }

@@ -147,3 +147,12 @@ function Get-GamingCost([string]$Machine, [int]$Minutes, [double]$BitrateMbps, [
         }
     }
 }
+
+function Get-GamingMoonlightArguments([string]$Ip, [string]$Resolution, [int]$Fps, [int]$BitrateMbps) {
+    if ($Resolution -notmatch '^(?:[1-9]\d{2,3})x(?:[1-9]\d{2,3})$' -or
+        $Fps -lt 10 -or $Fps -gt 240 -or $BitrateMbps -lt 1 -or $BitrateMbps -gt 150) {
+        throw 'Invalid Moonlight stream settings.'
+    }
+    '--resolution', $Resolution, '--fps', "$Fps", '--bitrate', "$($BitrateMbps * 1000)",
+        '--game-optimization', 'stream', $Ip, 'Desktop'
+}

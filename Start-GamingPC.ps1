@@ -7,6 +7,10 @@ param(
     [ValidateSet('Singapore','Taiwan')][string]$Region = 'Singapore',
     [ValidateRange(15,480)][int]$SessionMinutes = 60,
     [switch]$Streaming,
+    [switch]$LaunchMoonlight,
+    [ValidatePattern('^[1-9]\d{2,3}x[1-9]\d{2,3}$')][string]$Resolution = '1920x1080',
+    [ValidateRange(10,240)][int]$Fps = 60,
+    [ValidateRange(1,150)][int]$BitrateMbps = 20,
     [ValidateRange(0,1000)][double]$EstimateBitrateMbps = 15,
     [ValidateRange(0,10)][double]$EstimateEgressUsdPerGiB = 0.12,
     [ValidateRange(1,45)][int]$WaitMinutes = 25,
@@ -14,6 +18,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GamingPC.Common.ps1')
+if ($LaunchMoonlight -and !$Streaming) { throw 'Use -Streaming with -LaunchMoonlight.' }
+if ($Streaming -and !$PSBoundParameters.ContainsKey('EstimateBitrateMbps')) { $EstimateBitrateMbps = $BitrateMbps }
 if (!$IapMember) {
     $account = & gcloud.cmd auth list --filter=status:ACTIVE '--format=value(account)'
     if ($LASTEXITCODE -or @($account).Count -ne 1 -or $account -notmatch '^[^@\s]+@[^@\s]+$') {
@@ -75,7 +81,11 @@ while ($watch.Elapsed.TotalMinutes -lt $WaitMinutes) {
         & $GamingRunner -StopWinner -RunId $runId -ApprovedManifestHash $context.ManifestHash
         throw "Guest installation failed at $($status.Step). Session cleanup was verified."
     }
-    if ($status.Infrastructure -eq 'SESSION_CLEAN' -or $status.GuestPhase -in 'ready','awaiting-authentication','awaiting-stream-test') {
+    if ($status.GuestPhase -eq 'ready' -and $LaunchMoonlight) {
+        & (Join-Path $PSScriptRoot 'Connect-GamingPC.ps1') -RunId $runId -Moonlight -Launch -Resolution $Resolution -Fps $Fps -BitrateMbps $BitrateMbps
+    }
+    if ($status.Infrastructure -eq 'SESSION_CLEAN' -or $status.GuestPhase -eq 'ready' -or
+        (!$LaunchMoonlight -and $status.GuestPhase -in 'awaiting-authentication','awaiting-stream-test')) {
         $status
         return
     }

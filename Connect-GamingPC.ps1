@@ -5,7 +5,11 @@ param(
     [Parameter(ParameterSetName='Rdp')][ValidateRange(1024,65535)][int]$LocalPort = 13389,
     [Parameter(ParameterSetName='Rdp')][switch]$ResetPassword,
     [Parameter(ParameterSetName='Rdp')][ValidatePattern('^[a-zA-Z][a-zA-Z0-9-]{0,18}$')][string]$User = 'gamingadmin',
-    [Parameter(Mandatory,ParameterSetName='Moonlight')][switch]$Moonlight
+    [Parameter(Mandatory,ParameterSetName='Moonlight')][switch]$Moonlight,
+    [Parameter(ParameterSetName='Moonlight')][switch]$Launch,
+    [Parameter(ParameterSetName='Moonlight')][ValidatePattern('^[1-9]\d{2,3}x[1-9]\d{2,3}$')][string]$Resolution = '1920x1080',
+    [Parameter(ParameterSetName='Moonlight')][ValidateRange(10,240)][int]$Fps = 60,
+    [Parameter(ParameterSetName='Moonlight')][ValidateRange(1,150)][int]$BitrateMbps = 20
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'GamingPC.Common.ps1')
@@ -31,6 +35,14 @@ if ($Moonlight) {
     if ($local.BackendState -ne 'Running' -or $peer.Count -ne 1) { throw 'The expected VM was not found on this tailnet.' }
     & $tailscale.Source ping --c=3 $ip
     if ($LASTEXITCODE) { throw 'Tailscale could not reach the host.' }
+    if ($Launch) {
+        if ($status.GuestPhase -ne 'ready') { throw 'Wait for console and encoder readiness before launching Moonlight.' }
+        $client = (Get-Command Moonlight.exe -ErrorAction SilentlyContinue).Source
+        if (!$client) { $client = Join-Path $env:ProgramFiles 'Moonlight Game Streaming\Moonlight.exe' }
+        if (!(Test-Path -LiteralPath $client)) { throw 'Install Moonlight PC before using -Launch.' }
+        Start-Process -FilePath $client -ArgumentList (Get-GamingMoonlightArguments $ip $Resolution $Fps $BitrateMbps)
+        return
+    }
     "Add $ip as a host in Moonlight. Pair interactively using the Sunshine UI at https://localhost:47990 inside the VM."
     return
 }
