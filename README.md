@@ -307,3 +307,7 @@ Session B `578e4684` used a fresh Singapore Windows Server 2022 VM and IAP RDP. 
 Epic Games Launcher downloaded Universe Sandbox again despite the attempted recovery. No download savings were demonstrated. The operator discontinued persistent storage for this workload because the observed download speed made the extra disk and recovery steps offer little practical benefit. The implementation remains opt-in and the default workflow stays disposable. Reserve any future use for a workload where file retention or measured download savings justify the storage cost.
 
 Session B was stopped after testing. At 5:49 p.m. IST, teardown verified that the VM, boot disk, IAP grant and networking were removed and session state was empty. The retained disk remained READY and detached with ID 6346856502731866284. Its separate disk-only deletion plan awaits approval.
+
+### Phase 6 closure
+
+On December 11, 2026, the separately approved deletion plan removed only the retained Singapore game disk, numeric ID `6346856502731866284`, without creating a snapshot. Google Cloud disk inventory confirmed the disk was absent, and the independent Terraform state was empty. The project inventory showed zero instances, disks, snapshots, instant snapshots, custom images, machine images, addresses, forwarding rules, routers, reservations, and storage buckets. The remaining Compute Engine network, subnets, and firewall rules belonged to the pre-existing default VPC. The tested storage capability stays opt-in and disposable sessions remain the default.
