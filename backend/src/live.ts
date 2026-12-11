@@ -225,8 +225,8 @@ export class LiveSession extends Session {
         }
         s.phase = 'clean'; s.connection = 'disconnected'; s.notice = null
       } else if (v.journal === 'START') {
-        s.phase = this.#job ? 'deploying' : 'cleanup-failed'
-        if (!this.#job) s.notice = 'An interrupted deployment requires verified cleanup.'
+        s.phase = this.#job || v.locked ? 'deploying' : 'cleanup-failed'
+        if (!this.#job && !v.locked) s.notice = 'An interrupted deployment requires verified cleanup.'
       } else if (provisioning === 'RUNNING') {
         s.phase = guest === 'ready' ? 'ready' : guest.startsWith('awaiting-') ? 'awaiting-setup' : 'installing'
         const timedOut = s.startedAt !== null && Date.now() - s.startedAt >= 25 * 60_000 && s.phase === 'installing'
@@ -240,7 +240,7 @@ export class LiveSession extends Session {
         s.notice = 'Waiting for verified teardown. Retry cleanup if the monitor does not complete.'
       }
       if (previous !== s.phase || priorZone !== s.cloudZone) {
-        this.#event(s, s.phase === 'clean' ? 'Terraform and cloud cleanup verified.' :
+        this.#event(s, s.phase === 'clean' ? (v.recoveredUnstarted === true ? 'Closed unstarted batch after verifying both candidates were empty.' : 'Terraform and cloud cleanup verified.') :
           priorZone && priorZone !== s.cloudZone ? `Verified fallback advanced to ${candidateZone}.` :
           `Live status: ${s.phase.replaceAll('-', ' ')}.`)
       }

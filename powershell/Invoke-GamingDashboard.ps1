@@ -1,6 +1,6 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param()
+param([string]$RequestFile)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $InformationPreference = 'SilentlyContinue'
@@ -21,16 +21,31 @@ function Get-DashboardRun {
 function Get-DashboardStatus($context) {
     $status = Get-GamingStatus $context
     $checks = @{}
+    $recoveredUnstarted = $false
+    if ($context.Phase -eq 'SESSION_CLEAN') {
+        $lines = @(Get-Content -LiteralPath (Join-Path $context.Directory 'execution.log'))
+        $recoveredUnstarted = $lines.Count -eq 1 -and $lines[0] -match ' SESSION_CLEAN '
+    }
     foreach ($name in 'L4','Driver','WDDM','VwsLicensed','Epic','Runtimes','RdpPolicies','AudioServices','SunshineService','StreamFirewall','ConsoleSession','ConsoleAudioEndpoint') {
         if ($null -ne $status.Checks.$name) { $checks[$name] = [bool]$status.Checks.$name }
     }
     @{
-        id = $context.RunId; journal = $context.Phase; instance = $status.Instance; zone = $status.Zone
+        id = $context.RunId; journal = $context.Phase; recoveredUnstarted = $recoveredUnstarted; instance = $status.Instance; zone = $status.Zone
         machine = $context.Manifest.machine; minutes = $context.Manifest.sessionMinutes
         streaming = [bool]$context.Manifest.streaming; project = $context.Manifest.project
         infrastructure = $status.Infrastructure; guest = $status.GuestPhase; checks = $checks
-        startUtc = $status.CloudStartedUtc; endUtc = $status.CloudDeletionUtc; locked = Get-DashboardLockState
+        startUtc = $status.CloudStartedUtc; endUtc = $status.CloudDeletionUtc; locked = ((Get-DashboardLockState) -or (Test-DashboardWorkerLock $context.Directory))
     }
+}
+
+function Test-DashboardWorkerLock([string]$Directory) {
+    $path = Join-Path $Directory 'dashboard-worker.lock'
+    if (!(Test-Path -LiteralPath $path)) { return $false }
+    try {
+        $handle = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None')
+        $handle.Dispose()
+        return $false
+    } catch [IO.IOException] { return $true }
 }
 
 function Get-DashboardLockState {
@@ -159,7 +174,9 @@ function Invoke-DashboardOperation($request) {
 }
 
 try {
-    $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
+        $raw = if ($RequestFile) { Get-Content -LiteralPath $RequestFile -Raw } else { [Console]::In.ReadToEnd() }
+    $request = $raw | ConvertFrom-Json
+    if ($RequestFile -and $request.operation -cnotin 'apply','stop') { throw 'Invalid worker operation.' }
     if ($request.operation -isnot [string]) { throw 'Invalid operation.' }
     $result = Invoke-DashboardOperation $request
     [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ ok = $true; data = $result } -Compress -Depth 8))

@@ -10,7 +10,7 @@
 | 6 | Closed | Proved retained NVMe storage survived two disposable RDP sessions. Epic redownloaded the game, so the disk was retired and its deletion verified. The opt-in capability remains. |
 | 7 | Complete | Tested a WPF simulator, then moved active development to a React local dashboard. Preserved WPF under legacy and reorganized the existing repository. |
 | 7.4 | Complete | Centralized runtime and recovery storage, aligned estimates and implemented the live provider. Offline regressions passed. |
-| 7.5 | Plans prepared; pending separate approval | First end-to-end live test through the dashboard. Review exact plans and estimated costs, then validate the approved run and teardown. [Live test proposal](live-review.md) |
+| 7.5 | Worker recovered; replacement requires approval | First end-to-end live test through the dashboard. Review exact plans and estimated costs, then validate the approved run and teardown. [Live test proposal](live-review.md) |
 
 [CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
 

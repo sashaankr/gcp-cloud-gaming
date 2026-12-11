@@ -153,9 +153,11 @@ test('an interrupted in-flight run remains locked until its journal can be recon
   const recovered = new LiveSession(starting, () => {}, async () => ({ ...winner, journal: 'START', locked }))
   recovered.tick(now + 15000)
   await settle()
-  assert.equal(recovered.state.phase, 'cleanup-failed')
+  assert.equal(recovered.state.phase, 'deploying')
   assert.equal(recovered.switchable, false)
   assert.throws(() => recovered.plan(recovered.state.revision, now))
   locked = false
+  recovered.tick(now + 30000)
   await settle()
+  assert.equal(recovered.state.phase, 'cleanup-failed')
 })
