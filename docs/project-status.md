@@ -1,6 +1,6 @@
 # Project status
 
-**Phase 7.5 live run completed and teardown was verified. Some acceptance checks remain open.** The React dashboard provisioned Singapore, reached Ready and supported Windows login through IAP RDP. [Live results and remaining checks](phase-7.5-result.md)
+**Phase 7.7 is closed, and Phase 7.8 preserves the stable local baseline.** The operator completed terminal-free credentials, IAP RDP and teardown. [Live results](phase-7.7-result.md) · [Acceptance matrix](phase-7.8-result.md)
 
 ## Implemented and verified offline
 
@@ -20,6 +20,4 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 
 ## Next checkpoint
 
-Phase 7.7 is closed. The live dashboard provisioned the Singapore VM, generated one Windows credential without a terminal prompt, preserved the credential and RDP connection across backend restart, and verified teardown and credential removal. Session history agreed with the VM-deletion-based US$0.32 infrastructure estimate. No new deployment is approved. [Phase 7.7 evidence](phase-7.7-result.md)
-
-The next work is a proposed [Phase 7.8 safety acceptance pass](phase-7.8-safety.md). Natural deadline expiry with the backend offline still needs live evidence. Taiwan fallback retains offline coverage. [Phase 8 golden image strategy](phase-8-golden-image.md) is design only. No cloud operations are authorized at this checkpoint.
+Review proposed tag v0.7.8 and the Phase 7.8 acceptance record. Natural cloud expiry with the dashboard backend offline is proposed and requires separate approval of a saved batch. Taiwan failover has offline coverage. Phase 8 golden images and the PhotonRig transition are design-only. No project changes or cloud deployment are approved. [Safety test plan](phase-7.8-safety.md) · [Golden image strategy](phase-8-golden-image.md)

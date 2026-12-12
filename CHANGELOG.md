@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.8 stable checkpoint
+
+- Consolidated Phase 7 live evidence and offline acceptance, documented the natural-expiry approval gate, and proposed the local dashboard release tag. [Acceptance record](docs/phase-7.8-result.md)
+
 ## Phase 7.7 checkpoint
 
 - Added the [Phase 7.8 safety acceptance plan](docs/phase-7.8-safety.md) and [Phase 8 golden image strategy](docs/phase-8-golden-image.md). Both retain their separate cloud approval gates.

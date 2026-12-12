@@ -17,12 +17,16 @@ The default launch simulates the entire lifecycle, including RDP and Moonlight. 
 
 Live mode requires a live-enabled launch, explicit mode selection, and separate approval of the exact saved batch. See the [first live test proposal](docs/live-review.md) and [runtime storage and recovery](docs/runtime.md).
 
+## Stable local dashboard checkpoint
+
+The [Phase 7.8 acceptance record](docs/phase-7.8-result.md) covers the tested local baseline and proposes annotated tag 0.7.8. Phase 7.7 verified terminal-free deployment, IAP RDP, refresh and restart recovery, and complete teardown. Natural expiry with the backend offline needs a [separately approved live test](docs/phase-7.8-safety.md). The PhotonRig identity and hosted architecture are future work.
+
 ## Repository layout
 
 | Directory | Contents |
 | --- | --- |
 | `frontend/` | React, Chakra UI, Vite and browser tests |
-| `backend/` | Fastify mock API, typed contracts, lifecycle and tests |
+| `backend/` | Fastify live and simulation providers, typed contracts, lifecycle and tests |
 | `terraform/` | VM Terraform configuration and independent opt-in game disk module |
 | `powershell/` | CLI entry points, orchestration and Windows guest scripts |
 | `tests/` | PowerShell and local Terraform regression fixtures |

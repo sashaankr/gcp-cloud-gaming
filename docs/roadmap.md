@@ -13,9 +13,12 @@
 | 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. [Live results](phase-7.5-result.md) |
 | 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. [Offline results](phase-7.6-result.md) |
 | 7.7 | Closed | Verified terminal-free Windows credentials, refresh and restart recovery, RDP, dashboard teardown, credential removal and runtime estimate. [Live results](phase-7.7-result.md) |
-| 7.8 | Proposed | Final safety acceptance, including natural expiry with the backend offline. Cloud tests require separate approval. [Safety checklist](phase-7.8-safety.md) |
+| 7.8 | Offline checkpoint | Preserve the verified local baseline. Natural expiry still requires separate live approval. [Acceptance record](phase-7.8-result.md) |
 | 8 | Design only | Evaluate a generalized, versioned private Windows image against the public-image baseline. Builder, capture and retention require separate approval. [Golden image strategy](phase-8-golden-image.md) |
 
 [CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
 
 Later work depends on live findings. Automated virtual audio setup needs a clean-image installation and playback test. Reusable images remain an investigation and would need separate approval for cloud creation and storage. Revisit persistent game storage only for a workload with demonstrated reuse value.
+
+
+PhotonRig is the planned product identity. Hosted delivery, TypeScript backend modernization, reduced PowerShell dependency, Epic Launcher improvements and a native Windows connection agent remain proposals. [Future scope](phase-7.8-result.md#future-product-direction)

@@ -38,3 +38,8 @@ The [live runbook](live-review.md) describes the separate approval gate. Phase 7
 ### Windows worker lifetime
 
 The read-only bridge uses an attached PowerShell process. Apply, stop and RDP are launched by an attached bootstrap process using Windows PowerShell 7 `Start-Process` to start an independent hidden worker. This avoids the Windows launch combination that exited without running the PowerShell command or producing its JSON. Each worker takes a per-run lease and writes a process identity and an atomic receipt to the restricted runtime. Receipts retain the bridge exit code, JSON envelope classification, and whether stderr was present. Raw untrusted output is omitted. The Terraform runner still holds its shared execution lock around mutation, and the separate cleanup monitor retains its existing lifecycle. On backend restart, the controller reconciles the worker lease and execution journal without replaying the operation. [PowerShell process lifetime](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/start-process#example-8-create-a-detached-process-on-linux)
+
+
+## Stable release boundary
+
+Phase 7.8 preserves the existing loopback dashboard, PowerShell runner, and Terraform boundaries. The [acceptance matrix](phase-7.8-result.md) separates live evidence, offline failure and recovery tests, and the outstanding natural-expiry test. PhotonRig hosting, the backend redesign, and the native Windows agent remain design scope.
