@@ -13,7 +13,7 @@
 | 7.5 | Live run and teardown verified | Singapore deployment, readiness, restart, IAP RDP and cleanup worked. Additional acceptance checks and dashboard follow-ups remain. [Live results](phase-7.5-result.md) |
 | 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. [Offline results](phase-7.6-result.md) |
 | 7.7 | Closed | Verified terminal-free Windows credentials, refresh and restart recovery, RDP, dashboard teardown, credential removal and runtime estimate. [Live results](phase-7.7-result.md) |
-| 7.8 | Offline checkpoint | Preserve the verified local baseline. Natural expiry still requires separate live approval. [Acceptance record](phase-7.8-result.md) |
+| 7.8 | Closed | Published the local baseline tag and verified cloud expiry and independent cleanup with Fastify offline. Natural-expiry dashboard cost recovery remains open. [Live result](phase-7.8-live-result.md) |
 | 8 | Design only | Evaluate a generalized, versioned private Windows image against the public-image baseline. Builder, capture and retention require separate approval. [Golden image strategy](phase-8-golden-image.md) |
 
 [CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)

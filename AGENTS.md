@@ -16,7 +16,7 @@ Start with [project status](docs/project-status.md) for the handoff and approval
 
 ## Stable checkpoint and next-phase proposals
 
-Read the [Phase 7.8 acceptance record](docs/phase-7.8-result.md) for the verified baseline and proposed release tag. The PhotonRig project and hosted architecture are future scope.
+Read the [Phase 7.8 acceptance record](docs/phase-7.8-result.md) and [live closeout](docs/phase-7.8-live-result.md) for the verified baseline tagged `v0.7.8`. The PhotonRig project and hosted architecture are future scope.
 
 Use the [Phase 7.8 safety checklist](docs/phase-7.8-safety.md) and [Phase 8 golden image strategy](docs/phase-8-golden-image.md) as design handoffs. Each new live batch, builder VM, image, snapshot or persistent disk needs separate explicit approval.
 

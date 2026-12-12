@@ -1,6 +1,6 @@
 # Phase 7.8 stable local implementation checkpoint
 
-The Phase 7 local dashboard baseline is ready to preserve. The review starts from GitHub main `6c9b113`, which contains the Phase 7.7 live closeout. This checkpoint is documentation and offline verification only. The proposed annotated tag is `v0.7.8` on the reviewed checkpoint commit. It represents the local dashboard baseline. Tag creation and publication are pending.
+The local dashboard baseline was published as annotated tag `v0.7.8` on `ea16e29`. The offline checkpoint starts from Phase 7.7 closeout `6c9b113`. The [Phase 7.8 live closeout](phase-7.8-live-result.md) adds the subsequent natural-expiry evidence and records the remaining dashboard cost gap.
 
 ## Acceptance evidence
 
@@ -12,7 +12,7 @@ The Phase 7 local dashboard baseline is ready to preserve. The review starts fro
 | Credential lifecycle | Phase 7.7 recorded one reset reservation and one successful metadata operation. The operator verified Windows generation, reveal, copying and refresh recovery. A backend restart preserved the credential and protected record. Verified teardown removed the encrypted record and subsequent reads were denied. DPAPI, ambiguous reset handling, expiry and auth/cache controls also have offline tests. |
 | Duplicate prevention | The real controller guards rejected copied active Phase 7.7 state with a stub bridge and no mutation. Concurrent approvals and Windows worker locks have offline coverage. A duplicate mutating request was not sent to the live service. |
 | Regional fallback | Mocked cloud scenarios cover confirmed capacity failure, cleanup before fallback, and stopping on unexpected errors or unresolved cleanup. The successful live batches stopped in Singapore. Taiwan was never attempted through dashboard fallback. |
-| VM deadline and independent cleanup | Phase 7.7 matched the dashboard countdown with the cloud DELETE deadline, verified the monitor across a backend restart, and verified monitor and tunnel exit after dashboard-driven teardown. Natural expiry with the backend stopped remains unverified. |
+| VM deadline and independent cleanup | Phase 7.7 verified deadline telemetry and monitor survival across a backend restart. Phase 7.8 confirmed successful Compute Engine runtime-limit deletion with Fastify offline and verified separate local monitor cleanup. Laptop-off cleanup remains unverified. |
 | Cleanup and cost | Independent cloud inventory, IAP policy checks, and empty Terraform state confirmed Phase 7.7 teardown. History matched the observed VM lifetime of 14 minutes 56.753 seconds and the US$0.32 infrastructure estimate. Actual invoice and egress were not reconciled. |
 | Streaming scope | Earlier CLI sessions verified private Moonlight streaming and manual audio playback. Phase 7.7 was RDP-only, so live dashboard streaming and automatic ephemeral tailnet cleanup were outside acceptance. |
 

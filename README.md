@@ -19,7 +19,7 @@ Live mode requires a live-enabled launch, explicit mode selection, and separate 
 
 ## Stable local dashboard checkpoint
 
-The [Phase 7.8 acceptance record](docs/phase-7.8-result.md) covers the tested local baseline and proposes annotated tag 0.7.8. Phase 7.7 verified terminal-free deployment, IAP RDP, refresh and restart recovery, and complete teardown. Natural expiry with the backend offline needs a [separately approved live test](docs/phase-7.8-safety.md). The PhotonRig identity and hosted architecture are future work.
+The [Phase 7.8 acceptance record](docs/phase-7.8-result.md) covers the stable local baseline tagged `v0.7.8`. Phase 7.7 verified terminal-free deployment, IAP RDP, refresh and restart recovery, and dashboard teardown. Phase 7.8 verified [cloud-enforced expiry and independent cleanup](docs/phase-7.8-live-result.md) with Fastify offline. PhotonRig and the hosted architecture remain future work.
 
 ## Repository layout
 

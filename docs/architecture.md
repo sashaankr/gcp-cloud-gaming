@@ -42,4 +42,4 @@ The read-only bridge uses an attached PowerShell process. Apply, stop and RDP ar
 
 ## Stable release boundary
 
-Phase 7.8 preserves the existing loopback dashboard, PowerShell runner, and Terraform boundaries. The [acceptance matrix](phase-7.8-result.md) separates live evidence, offline failure and recovery tests, and the outstanding natural-expiry test. PhotonRig hosting, the backend redesign, and the native Windows agent remain design scope.
+Phase 7.8 preserves the loopback dashboard, PowerShell runner and Terraform boundaries. Compute Engine independently deleted the VM at its runtime limit while Fastify was offline. The separate local monitor removed the remaining infrastructure. The controller remained online throughout. [Phase 7.8 live result](phase-7.8-live-result.md)

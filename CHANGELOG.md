@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 7.8 live closeout
+
+- Verified cloud-enforced VM deletion with Fastify offline, independent teardown and session-history recovery. Recorded the remaining natural-expiry cost reporting gap. [Live result](docs/phase-7.8-live-result.md)
+
 ## Phase 7.8 stable checkpoint
 
 - Consolidated Phase 7 live evidence and offline acceptance, documented the natural-expiry approval gate, and proposed the local dashboard release tag. [Acceptance record](docs/phase-7.8-result.md)

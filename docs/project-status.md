@@ -1,6 +1,6 @@
 # Project status
 
-**Phase 7.7 is closed, and Phase 7.8 preserves the stable local baseline.** The operator completed terminal-free credentials, IAP RDP and teardown. [Live results](phase-7.7-result.md) · [Acceptance matrix](phase-7.8-result.md)
+**Phase 7 is closed at the stable local baseline `v0.7.8`.** The operator completed terminal-free credentials, IAP RDP and dashboard teardown in Phase 7.7. Phase 7.8 verified Compute Engine natural expiry and independent cleanup with Fastify offline. [Phase 7.7 results](phase-7.7-result.md) · [Phase 7.8 live closeout](phase-7.8-live-result.md)
 
 ## Implemented and verified offline
 
@@ -20,4 +20,4 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 
 ## Next checkpoint
 
-Review proposed tag v0.7.8 and the Phase 7.8 acceptance record. Natural cloud expiry with the dashboard backend offline is proposed and requires separate approval of a saved batch. Taiwan failover has offline coverage. Phase 8 golden images and the PhotonRig transition are design-only. No project changes or cloud deployment are approved. [Safety test plan](phase-7.8-safety.md) · [Golden image strategy](phase-8-golden-image.md)
+The dashboard's cost lookup misses the natural-expiry `compute.instances.deferredDelete` operation. The Phase 7.8 history recovered with verified cleanup and a blank cost. Laptop-off cleanup and live Taiwan fallback remain unverified. Phase 8 golden images and PhotonRig remain design-only. [Live closeout](phase-7.8-live-result.md) · [Golden image strategy](phase-8-golden-image.md)
