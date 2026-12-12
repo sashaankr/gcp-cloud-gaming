@@ -1,5 +1,9 @@
 # Changelog
 
+## PhotonRig Phase 8.1 planning
+
+- Documented the hosted architecture, migration boundary and approved GitHub Actions delivery policy. [Architecture](docs/photonrig-phase-8.1.md) · [CI/CD](docs/photonrig-cicd.md)
+
 ## Phase 7.8 live closeout
 
 - Verified cloud-enforced VM deletion with Fastify offline, independent teardown and session-history recovery. Recorded the remaining natural-expiry cost reporting gap. [Live result](docs/phase-7.8-live-result.md)

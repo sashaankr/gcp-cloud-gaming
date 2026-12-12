@@ -14,7 +14,12 @@
 | 7.6 | Simulation accepted | Integrated Windows credentials, acknowledged IAP RDP launch and cloud-deletion cost cutoff. Requires separate approval for live validation. [Offline results](phase-7.6-result.md) |
 | 7.7 | Closed | Verified terminal-free Windows credentials, refresh and restart recovery, RDP, dashboard teardown, credential removal and runtime estimate. [Live results](phase-7.7-result.md) |
 | 7.8 | Closed | Published the local baseline tag and verified cloud expiry and independent cleanup with Fastify offline. Natural-expiry dashboard cost recovery remains open. [Live result](phase-7.8-live-result.md) |
-| 8 | Design only | Evaluate a generalized, versioned private Windows image against the public-image baseline. Builder, capture and retention require separate approval. [Golden image strategy](phase-8-golden-image.md) |
+| 8.1 | Planning documented | PhotonRig architecture and safety proposal with approved GitHub Actions delivery direction and budget. [Proposal](photonrig-phase-8.1.md) |
+| 8.2 | Configuration approval pending | Review essential API and quota checks, data locations, billing credits, IAM boundaries and deferred hosted setup. |
+| 8.3 | Proposed | Extract the TypeScript state machine, add unprivileged GitHub Actions CI and test both deletion operation types offline. |
+| 8.4 | Proposed | After separate approval, bootstrap keyless GitHub Actions deployment, preview isolation and production gates. Deploy the restricted hosted control plane and rehearse rollback with simulation. Verify project quota, effective policy and idle cost before reviewing a VM plan. |
+| 8.5 | Proposed | Pilot the signed Windows agent and its versioned GitHub Releases pipeline and separately approve the first disposable Singapore session. Validate backend and laptop independence, recovery and cleanup. |
+| 8.6 | Proposed | Compare a separately approved golden-image builder and clean clone against the public-image baseline. [Golden image strategy](phase-8-golden-image.md) |
 
 [CLI milestones and investigation notes](operations.md) · [Current handoff and evidence](project-status.md)
 
@@ -22,3 +27,5 @@ Later work depends on live findings. Automated virtual audio setup needs a clean
 
 
 PhotonRig is the planned product identity. Hosted delivery, TypeScript backend modernization, reduced PowerShell dependency, Epic Launcher improvements and a native Windows connection agent remain proposals. [Future scope](phase-7.8-result.md#future-product-direction)
+
+[PhotonRig CI/CD design](photonrig-cicd.md)

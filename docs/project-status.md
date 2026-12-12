@@ -21,3 +21,7 @@ The dashboard now supports integrated Windows credentials approved per run, an I
 ## Next checkpoint
 
 The dashboard's cost lookup misses the natural-expiry `compute.instances.deferredDelete` operation. The Phase 7.8 history recovered with verified cleanup and a blank cost. Laptop-off cleanup and live Taiwan fallback remain unverified. Phase 8 golden images and PhotonRig remain design-only. [Live closeout](phase-7.8-live-result.md) · [Golden image strategy](phase-8-golden-image.md)
+
+## PhotonRig Phase 8.1
+
+Phase 8.1 planning is documented and the GitHub Actions delivery direction is approved. Hosted configuration requires independent Phase 8.2 approval. PhotonRig is active and billing linkage matches the experimental project. Compute Engine is disabled, so GPU quota is unverified. The [proposal](photonrig-phase-8.1.md) records the hosted design, cost model, readiness and implementation gates.

@@ -25,3 +25,7 @@ Use the [Phase 7.8 safety checklist](docs/phase-7.8-safety.md) and [Phase 8 gold
 Run the relevant checks under [Tests in the README](README.md#tests). Use offline fixtures for provider failures and lifecycle tests. Live verification requires separate authorization. Record the method, outcome and evidence boundary for each material result. Call out checks that did not run and any outstanding cleanup.
 
 For every completed major milestone, update [project status](docs/project-status.md), the [roadmap](docs/roadmap.md) and [changelog](CHANGELOG.md). Update [decisions](docs/decisions.md) when a durable choice changes. Record regression results and any deviations from scope, then commit the relevant docs alongside the implementation. For a docs-only milestone, commit the handoff and its review together.
+
+## PhotonRig planning handoff
+
+Read the [Phase 8.1 proposal](docs/photonrig-phase-8.1.md) before hosted work. The GitHub Actions delivery direction is approved. Review remaining hosted design decisions and the Phase 8.2 configuration gate before any cloud changes. Keep v0.7.8 runnable and preserve project and state separation. Cloud enablement, IAM, quota requests and deployment need separate approval.

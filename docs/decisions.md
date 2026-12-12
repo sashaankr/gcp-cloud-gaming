@@ -12,3 +12,7 @@
 | Keep disposable storage as the default | NVMe identity verification and file retention worked, but Epic's recovery did not avoid a download. A retained disk adds cost, zonal coupling and recovery work. The protected opt-in implementation remains available. |
 | Keep virtual audio installation and Epic Preview out of bootstrap | Manual VB-CABLE playback worked, while unattended setup and endpoint routing on the Server image remain unverified. The official Legacy MSI remains the tested Epic deployment channel. [Phase 5 investigations](operations.md#phase-5-code-only-findings) |
 | Store runtime and recovery material outside Git | Restricted LocalAppData lets the CLI, backend and monitor share state. Historical plans are archived away from the active runner. [Runtime and rollback](runtime.md) |
+
+## Proposed PhotonRig decisions
+
+The [Phase 8.1 proposal](photonrig-phase-8.1.md) records decisions awaiting approval on hosted identity, durable workers, exact Terraform artifact approval and the signed Windows agent. GitHub Actions is the approved delivery direction. Keep the repository public, use standard hosted runners, gate production on owner approval, use opt-in previews and federated identities, and retain ordinary CI artifacts for seven days. The tagged local architecture remains the operational fallback.
